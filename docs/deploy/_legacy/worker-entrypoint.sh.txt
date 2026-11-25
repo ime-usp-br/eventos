@@ -1,0 +1,58 @@
+#!/bin/sh
+set -e
+
+# -----------------------------------------------------------------------------
+# Worker de filas (QUEUE_CONNECTION=database por padrão)
+# Aguarda o container app instalar o vendor e o banco ficar disponível.
+# -----------------------------------------------------------------------------
+
+cd /var/www
+
+LARAVEL_USER="www-data"
+LARAVEL_GROUP="www-data"
+
+mkdir -p \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/logs \
+    storage/app/public \
+    bootstrap/cache
+
+chown -R "${LARAVEL_USER}:${LARAVEL_GROUP}" storage bootstrap/cache
+chmod -R u+rwX,g+rwX storage bootstrap/cache
+
+if [ -z "${APP_KEY:-}" ] && [ -f storage/app/app_key ]; then
+    APP_KEY=$(cat storage/app/app_key)
+    export APP_KEY
+fi
+
+echo "[eventos-worker] Aguardando vendor/autoload.php..."
+until [ -f vendor/autoload.php ]; do
+    sleep 2
+done
+
+echo "[eventos-worker] Aguardando banco de dados e migrations..."
+until php -r '
+try {
+    $host = getenv("DB_HOST") ?: "mysql";
+    $port = getenv("DB_PORT") ?: "3306";
+    $db = getenv("DB_DATABASE") ?: "eventos";
+    $pdo = new PDO(
+        "mysql:host=$host;port=$port;dbname=$db",
+        getenv("DB_USERNAME") ?: "eventos",
+        getenv("DB_PASSWORD") ?: ""
+    );
+    $pdo->query("SELECT 1 FROM jobs LIMIT 1");
+} catch (Throwable $e) {
+    exit(1);
+}
+' >/dev/null 2>&1; do
+    sleep 2
+done
+
+exec gosu "${LARAVEL_USER}" php artisan queue:work \
+    --sleep=3 \
+    --tries=3 \
+    --timeout=300 \
+    --max-time=3600

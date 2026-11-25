@@ -1,0 +1,66 @@
+# =============================================================================
+# Eventos IME — nginx (template)
+# =============================================================================
+# ${WEB_PORT} é substituído pelo entrypoint oficial do nginx a partir do
+# ambiente do container. O NPM aponta para http://<projeto>-<env>-web:${WEB_PORT}.
+# =============================================================================
+
+server {
+    listen ${WEB_PORT} default_server;
+    listen [::]:${WEB_PORT} default_server;
+    server_name _;
+
+    root /var/www/public;
+    index index.php index.html index.htm;
+
+    charset utf-8;
+    client_max_body_size 25M;
+
+    # Liveness do proxy. O healthcheck do Compose usa a aplicação real (/).
+    location = /health {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Mídia e uploads ficam no volume de storage, servidos diretamente pelo nginx.
+    location /storage/ {
+        alias /var/www/storage/app/public/;
+        try_files $uri $uri/ =404;
+        access_log off;
+        expires 7d;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+
+    error_page 404 /index.php;
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        fastcgi_pass app:9000;
+        fastcgi_index index.php;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param PATH_INFO $fastcgi_path_info;
+
+        # O NPM termina o TLS; repassamos os cabeçalhos para o Laravel
+        # (TrustProxies) reconhecer o proxy.
+        fastcgi_param HTTP_X_FORWARDED_FOR $http_x_forwarded_for;
+        fastcgi_param HTTP_X_FORWARDED_HOST $http_x_forwarded_host;
+        fastcgi_param HTTP_X_FORWARDED_PORT $http_x_forwarded_port;
+        fastcgi_param HTTP_X_FORWARDED_PROTO $http_x_forwarded_proto;
+        fastcgi_param HTTP_X_REAL_IP $http_x_real_ip;
+
+        include fastcgi_params;
+        fastcgi_read_timeout 300s;
+    }
+
+    # Nunca serve arquivos ocultos (exceto .well-known)
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+}

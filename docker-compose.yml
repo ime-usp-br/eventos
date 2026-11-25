@@ -1,0 +1,230 @@
+# =============================================================================
+# Eventos IME — stack única de aplicação (dev, homologação e produção)
+# =============================================================================
+# A mesma estrutura roda nos três ambientes. As diferenças ficam apenas nas
+# variáveis configuradas no Portainer.
+#
+#   NPM -> web (nginx) -> app (php-fpm) -> banco externo por domínio
+#                        \-> worker (fila)
+#                        \-> scheduler (schedule:work)
+#
+# Não há serviço de banco, rede db, alias de banco, porta publicada, bind mount
+# de código ou arquivo de ambiente obrigatório. A única rede externa é "web".
+# =============================================================================
+
+x-app-environment: &app-environment
+    APP_NAME: "${APP_NAME:-Eventos IME}"
+
+    # APP_ENV é a identidade de deploy (dev|homolog|prod). LARAVEL_ENV é o valor
+    # nativo esperado pelo Laravel (local|production). Ver docs/deploy/README.md.
+    DEPLOY_ENV: "${APP_ENV:?APP_ENV é obrigatória (dev|homolog|prod)}"
+    APP_ENV: "${LARAVEL_ENV:?LARAVEL_ENV é obrigatória (local|production)}"
+    APP_DEBUG: "${APP_DEBUG:-false}"
+    APP_KEY: "${APP_KEY:?APP_KEY é obrigatória; configure no Portainer}"
+    APP_URL: "${APP_URL:?APP_URL é obrigatória}"
+    ASSET_URL: "${ASSET_URL:-}"
+    FORCE_HTTPS: "${FORCE_HTTPS:-true}"
+    APP_STORAGE: "${APP_STORAGE:-/var/www/storage/app}"
+    TZ: "${TZ:-America/Sao_Paulo}"
+    WEB_PORT: "${WEB_PORT:-80}"
+
+    # Logs em stdout/stderr.
+    LOG_CHANNEL: "${LOG_CHANNEL:-stderr}"
+    LOG_DEPRECATIONS_CHANNEL: "${LOG_DEPRECATIONS_CHANNEL:-null}"
+    LOG_LEVEL: "${LOG_LEVEL:-warning}"
+
+    # Banco externo por domínio. DB_HOST nunca é serviço Compose/localhost.
+    DB_CONNECTION: "${DB_CONNECTION:-mysql}"
+    DB_HOST: "${DB_HOST:?DB_HOST é obrigatória e deve ser um domínio}"
+    DB_PORT: "${DB_PORT:-3306}"
+    DB_DATABASE: "${DB_DATABASE:?DB_DATABASE é obrigatória}"
+    DB_USERNAME: "${DB_USERNAME:?DB_USERNAME é obrigatória}"
+    DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD é obrigatória}"
+    DATABASE_URL: "${DATABASE_URL:-}"
+    DB_WAIT_TIMEOUT: "${DB_WAIT_TIMEOUT:-60}"
+    DB_WAIT_INTERVAL: "${DB_WAIT_INTERVAL:-2}"
+
+    # Cache/sessão/filas.
+    BROADCAST_DRIVER: "${BROADCAST_DRIVER:-log}"
+    CACHE_DRIVER: "${CACHE_DRIVER:-file}"
+    FILESYSTEM_DRIVER: "${FILESYSTEM_DRIVER:-local}"
+    QUEUE_CONNECTION: "${QUEUE_CONNECTION:-database}"
+    SESSION_DRIVER: "${SESSION_DRIVER:-file}"
+    SESSION_LIFETIME: "${SESSION_LIFETIME:-120}"
+    SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
+    MEMCACHED_HOST: "${MEMCACHED_HOST:-}"
+    REDIS_URL: "${REDIS_URL:-}"
+    REDIS_HOST: "${REDIS_HOST:-}"
+    REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+    REDIS_PORT: "${REDIS_PORT:-6379}"
+
+    # E-mail.
+    MAIL_MAILER: "${MAIL_MAILER:-log}"
+    MAIL_HOST: "${MAIL_HOST:-}"
+    MAIL_PORT: "${MAIL_PORT:-587}"
+    MAIL_USERNAME: "${MAIL_USERNAME:-}"
+    MAIL_PASSWORD: "${MAIL_PASSWORD:-}"
+    MAIL_ENCRYPTION: "${MAIL_ENCRYPTION:-tls}"
+    MAIL_FROM_ADDRESS: "${MAIL_FROM_ADDRESS:-noreply@ime.usp.br}"
+    MAIL_FROM_NAME: "${MAIL_FROM_NAME:-Eventos IME}"
+    MAIL_DEV_TEST: "${MAIL_DEV_TEST:-}"
+
+    # Google Calendar (arquivo JSON dentro do container).
+    GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+
+    # Senha Única USP.
+    SENHAUNICA_KEY: "${SENHAUNICA_KEY:-}"
+    SENHAUNICA_SECRET: "${SENHAUNICA_SECRET:-}"
+    SENHAUNICA_CALLBACK_ID: "${SENHAUNICA_CALLBACK_ID:-}"
+    SENHAUNICA_DEV: "${SENHAUNICA_DEV:-no}"
+    SENHAUNICA_ADMINS: "${SENHAUNICA_ADMINS:-}"
+    SENHAUNICA_GERENTES: "${SENHAUNICA_GERENTES:-}"
+    SENHAUNICA_USERS: "${SENHAUNICA_USERS:-}"
+    SENHAUNICA_DROP_PERMISSIONS: "${SENHAUNICA_DROP_PERMISSIONS:-false}"
+    SENHAUNICA_DEBUG: "${SENHAUNICA_DEBUG:-false}"
+
+    # Replicado USP (pdo_dblib/FreeTDS).
+    REPLICADO_HOST: "${REPLICADO_HOST:-}"
+    REPLICADO_PORT: "${REPLICADO_PORT:-1433}"
+    REPLICADO_DATABASE: "${REPLICADO_DATABASE:-replicado}"
+    REPLICADO_USERNAME: "${REPLICADO_USERNAME:-}"
+    REPLICADO_PASSWORD: "${REPLICADO_PASSWORD:-}"
+    REPLICADO_SYBASE: "${REPLICADO_SYBASE:-true}"
+    REPLICADO_CODUNDCLG: "${REPLICADO_CODUNDCLG:-45}"
+    REPLICADO_PATHLOG: "${REPLICADO_PATHLOG:-/var/www/storage/logs/replicado.log}"
+    REPLICADO_USAR_CACHE: "${REPLICADO_USAR_CACHE:-false}"
+    REPLICADO_DEBUG: "${REPLICADO_DEBUG:-false}"
+    REPLICADO_DEBUG_LEVEL: "${REPLICADO_DEBUG_LEVEL:-0}"
+
+    # Tema USP.
+    USP_THEME_SKIN: "${USP_THEME_SKIN:-ime}"
+
+    # Flags do entrypoint.
+    RUN_MIGRATIONS: "${RUN_MIGRATIONS:-true}"
+    RUN_SEEDERS: "${RUN_SEEDERS:-false}"
+    WARM_CACHE: "${WARM_CACHE:-false}"
+
+    # Scripts de backup/restore.
+    BACKUP_DIR: "${BACKUP_DIR:-backups}"
+    BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-7}"
+
+    # Healthcheck dos scripts.
+    HEALTHCHECK_PATH: "${HEALTHCHECK_PATH:-/}"
+    HEALTHCHECK_URL: "${HEALTHCHECK_URL:-}"
+
+services:
+    # =========================================================================
+    # Runtime HTTP (php-fpm). Sem portas publicadas.
+    # =========================================================================
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        image: "eventos-app:${APP_VERSION:-latest}"
+        restart: unless-stopped
+        init: true
+        working_dir: /var/www
+        environment:
+            <<: *app-environment
+            CONTAINER_ROLE: web
+        expose:
+            - "9000"
+        volumes:
+            - storage-data:/var/www/storage
+        networks:
+            - default
+        stop_grace_period: 60s
+        labels:
+            com.eventos.environment: "${APP_ENV:?}"
+            com.eventos.role: web
+
+    # =========================================================================
+    # Proxy HTTP (nginx). Único serviço na rede externa "web".
+    # =========================================================================
+    web:
+        build:
+            context: .
+            dockerfile: docker/nginx/Dockerfile
+        image: "eventos-web:${APP_VERSION:-latest}"
+        restart: unless-stopped
+        init: true
+        environment:
+            WEB_PORT: "${WEB_PORT:-80}"
+        expose:
+            - "${WEB_PORT:-80}"
+        volumes:
+            - storage-data:/var/www/storage:ro
+        depends_on:
+            app:
+                condition: service_started
+        networks:
+            default:
+            web:
+                aliases:
+                    - "eventos-${APP_ENV:?APP_ENV é obrigatória}-web"
+        healthcheck:
+            test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:$${WEB_PORT}/"]
+            interval: 30s
+            timeout: 10s
+            retries: 5
+            start_period: 120s
+        stop_grace_period: 30s
+        labels:
+            com.eventos.environment: "${APP_ENV:?}"
+            com.eventos.role: web
+
+    # =========================================================================
+    # Worker de filas. Mesma imagem do app; sem rede web.
+    # =========================================================================
+    worker:
+        image: "eventos-app:${APP_VERSION:-latest}"
+        restart: unless-stopped
+        init: true
+        working_dir: /var/www
+        environment:
+            <<: *app-environment
+            CONTAINER_ROLE: worker
+            RUN_MIGRATIONS: "false"
+            RUN_SEEDERS: "false"
+            WARM_CACHE: "false"
+            DB_WAIT_TABLE: "migrations"
+        volumes:
+            - storage-data:/var/www/storage
+        networks:
+            - default
+        stop_grace_period: 60s
+        labels:
+            com.eventos.environment: "${APP_ENV:?}"
+            com.eventos.role: worker
+
+    # =========================================================================
+    # Scheduler. Mesma imagem do app; sem rede web.
+    # =========================================================================
+    scheduler:
+        image: "eventos-app:${APP_VERSION:-latest}"
+        restart: unless-stopped
+        init: true
+        working_dir: /var/www
+        environment:
+            <<: *app-environment
+            CONTAINER_ROLE: scheduler
+            RUN_MIGRATIONS: "false"
+            RUN_SEEDERS: "false"
+            WARM_CACHE: "false"
+            DB_WAIT_TABLE: "migrations"
+        volumes:
+            - storage-data:/var/www/storage
+        networks:
+            - default
+        stop_grace_period: 30s
+        labels:
+            com.eventos.environment: "${APP_ENV:?}"
+            com.eventos.role: scheduler
+
+networks:
+    web:
+        external: true
+        name: web
+
+volumes:
+    storage-data:

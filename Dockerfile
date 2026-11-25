@@ -1,0 +1,129 @@
+# syntax=docker/dockerfile:1
+# =============================================================================
+# Eventos IME — imagem única da aplicação (php-fpm)
+# =============================================================================
+# A mesma imagem é usada por app, worker e scheduler. O código-fonte é embutido
+# na imagem; não há bind mount de código no deploy.
+#
+# Estágios:
+#   vendor -> instala dependências de produção (sem dev) a partir do lock.
+#   final  -> runtime php-fpm, dependências de produção, cliente de banco para
+#             os scripts de backup/restore e usuário não-root.
+#
+# Build:
+#   docker build -t eventos-app:latest .
+# =============================================================================
+
+ARG INSTALL_DEV=false
+
+FROM composer:2 AS vendor
+
+ARG INSTALL_DEV
+
+WORKDIR /app
+
+COPY composer.json composer.lock ./
+
+# O lock já fixa as versões. O estágio de build pode usar um PHP mais novo que
+# o runtime (8.1) e não tem todas as extensões do runtime; por isso as
+# verificações de plataforma são ignoradas apenas aqui. O runtime real é
+# validado na imagem final, com as extensões instaladas.
+RUN if [ "${INSTALL_DEV}" = "true" ]; then \
+        composer install \
+            --no-interaction \
+            --no-progress \
+            --prefer-dist \
+            --optimize-autoloader \
+            --no-scripts \
+            --ignore-platform-reqs; \
+    else \
+        composer install \
+            --no-dev \
+            --no-interaction \
+            --no-progress \
+            --prefer-dist \
+            --optimize-autoloader \
+            --no-scripts \
+            --ignore-platform-reqs; \
+    fi
+
+FROM php:8.1-fpm-bookworm
+
+ARG INSTALL_DEV
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    COMPOSER_ALLOW_SUPERUSER=1 \
+    TZ=America/Sao_Paulo
+
+# curl: healthcheck/scripts. Clientes de banco: backup/restore no container.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        default-mysql-client \
+        postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+# Extensões exigidas pelo projeto:
+#   pdo_mysql (banco do projeto), pdo_pgsql (suporte aos scripts),
+#   pdo_dblib (Replicado USP via FreeTDS), mbstring, gd, zip, intl, bcmath,
+#   exif e pcntl (worker).
+COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/install-php-extensions
+RUN chmod +x /usr/local/bin/install-php-extensions \
+    && install-php-extensions \
+        pdo_mysql \
+        pdo_pgsql \
+        pdo_dblib \
+        mbstring \
+        exif \
+        pcntl \
+        bcmath \
+        zip \
+        intl \
+        gd
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
+    && echo $TZ > /etc/timezone
+
+WORKDIR /var/www
+
+# Dependências de produção vêm do estágio vendor. O código é copiado com dono
+# www-data para que o runtime não-root possa escrever em storage/cache.
+COPY --chown=www-data:www-data --from=vendor /app/vendor /var/www/vendor
+COPY --chown=www-data:www-data . /var/www
+
+COPY docker/php/local.ini /usr/local/etc/php/conf.d/zz-local.ini
+COPY docker/php/www.conf /usr/local/etc/php-fpm.d/www.conf
+COPY docker/php/zz-logging.conf /usr/local/etc/php-fpm.d/zz-logging.conf
+COPY docker/freetds.conf /etc/freetds/freetds.conf
+COPY docker/entrypoint.sh /usr/local/bin/eventos-entrypoint
+
+# A chave abaixo é apenas um valor de build para os scripts do Composer
+# (artisan package:discover / vendor:publish). Não é usada em runtime; APP_KEY
+# real vem do Portainer.
+RUN chmod +x /usr/local/bin/eventos-entrypoint \
+    && mkdir -p \
+        storage/framework/cache/data \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/framework/testing \
+        storage/logs \
+        storage/app/public/tv/imagens \
+        bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache public /var/www \
+    && chmod -R u+rwX,g+rwX storage bootstrap/cache
+
+RUN if [ "${INSTALL_DEV}" = "true" ]; then AUTOLOAD_FLAG=""; else AUTOLOAD_FLAG="--no-dev"; fi; \
+    APP_KEY="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
+        composer dump-autoload ${AUTOLOAD_FLAG} --optimize --no-interaction \
+    && rm -f /usr/bin/composer \
+    && chown -R www-data:www-data vendor bootstrap/cache storage
+
+USER www-data
+
+EXPOSE 9000
+
+ENTRYPOINT ["/usr/local/bin/eventos-entrypoint"]
+CMD ["php-fpm"]

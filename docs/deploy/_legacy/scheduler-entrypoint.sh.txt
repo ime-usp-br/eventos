@@ -1,0 +1,58 @@
+#!/bin/sh
+set -e
+
+# -----------------------------------------------------------------------------
+# Scheduler do Laravel (app/Console/Kernel.php)
+# Executa o schedule:work, responsável por importar defesas do Replicado.
+# -----------------------------------------------------------------------------
+
+cd /var/www
+
+LARAVEL_USER="www-data"
+LARAVEL_GROUP="www-data"
+
+mkdir -p \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/logs \
+    storage/app/public \
+    bootstrap/cache
+
+chown -R "${LARAVEL_USER}:${LARAVEL_GROUP}" storage bootstrap/cache
+chmod -R u+rwX,g+rwX storage bootstrap/cache
+
+touch storage/logs/replicado.log
+chown "${LARAVEL_USER}:${LARAVEL_GROUP}" storage/logs/replicado.log 2>/dev/null || true
+chmod u+rw,go+r storage/logs/replicado.log 2>/dev/null || true
+
+if [ -z "${APP_KEY:-}" ] && [ -f storage/app/app_key ]; then
+    APP_KEY=$(cat storage/app/app_key)
+    export APP_KEY
+fi
+
+echo "[eventos-scheduler] Aguardando vendor/autoload.php..."
+until [ -f vendor/autoload.php ]; do
+    sleep 2
+done
+
+echo "[eventos-scheduler] Aguardando banco de dados e migrations..."
+until php -r '
+try {
+    $host = getenv("DB_HOST") ?: "mysql";
+    $port = getenv("DB_PORT") ?: "3306";
+    $db = getenv("DB_DATABASE") ?: "eventos";
+    $pdo = new PDO(
+        "mysql:host=$host;port=$port;dbname=$db",
+        getenv("DB_USERNAME") ?: "eventos",
+        getenv("DB_PASSWORD") ?: ""
+    );
+    $pdo->query("SELECT 1 FROM jobs LIMIT 1");
+} catch (Throwable $e) {
+    exit(1);
+}
+' >/dev/null 2>&1; do
+    sleep 2
+done
+
+exec gosu "${LARAVEL_USER}" php artisan schedule:work

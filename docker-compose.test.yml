@@ -1,0 +1,87 @@
+# =============================================================================
+# Eventos IME — stack isolada de testes
+# =============================================================================
+# Exceção deliberada ao princípio de banco externo: aqui existe um banco
+# efêmero, interno e exclusivo da suíte de testes. Ele não usa a rede "web" e
+# não toca no banco central de dev, homologação ou produção.
+#
+# Uso:
+#   docker compose -p eventos-test -f docker-compose.test.yml run --rm --build app
+#   make test
+# =============================================================================
+
+services:
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            args:
+                INSTALL_DEV: "true"
+        image: "eventos-test:latest"
+        restart: "no"
+        working_dir: /var/www
+        entrypoint: ["/bin/sh", "-c"]
+        command:
+            - >-
+                sh scripts/wait-for-db.sh
+                && php artisan migrate --force --no-interaction
+                && vendor/bin/phpunit --colors=never
+        environment:
+            APP_NAME: "Eventos IME (testes)"
+            APP_ENV: testing
+            APP_DEBUG: "true"
+            APP_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+            APP_URL: "http://localhost"
+            APP_STORAGE: "/var/www/storage/app"
+            TZ: "America/Sao_Paulo"
+
+            DB_CONNECTION: mysql
+            DB_HOST: db
+            DB_PORT: "3306"
+            DB_DATABASE: eventos_test
+            DB_USERNAME: eventos
+            DB_PASSWORD: eventos
+            DB_WAIT_TIMEOUT: "60"
+            DB_WAIT_INTERVAL: "2"
+
+            CACHE_DRIVER: array
+            QUEUE_CONNECTION: sync
+            SESSION_DRIVER: array
+            MAIL_MAILER: array
+            LOG_CHANNEL: stderr
+            LOG_LEVEL: debug
+
+            RUN_MIGRATIONS: "false"
+            RUN_SEEDERS: "false"
+            WARM_CACHE: "false"
+        depends_on:
+            db:
+                condition: service_healthy
+        networks:
+            - default
+
+    db:
+        image: "mysql:8.0"
+        restart: "no"
+        environment:
+            MYSQL_ROOT_PASSWORD: root
+            MYSQL_DATABASE: eventos_test
+            MYSQL_USER: eventos
+            MYSQL_PASSWORD: eventos
+        command:
+            - --character-set-server=utf8mb4
+            - --collation-server=utf8mb4_unicode_ci
+        tmpfs:
+            - /var/lib/mysql
+        healthcheck:
+            test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+            interval: 5s
+            timeout: 5s
+            retries: 20
+            start_period: 20s
+        networks:
+            - default
+
+networks:
+    default:
+        driver: bridge

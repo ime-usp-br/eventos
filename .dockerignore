@@ -1,0 +1,45 @@
+# Git e metadados
+.git
+.gitignore
+.gitattributes
+.github
+
+# Ambiente e segredos
+.env*
+client_secret.json
+*.pem
+*.key
+
+# Dependências instaladas no host (o build instala as de produção)
+vendor
+node_modules
+
+# Build/dev
+public/storage
+public/hot
+.phpunit.result.cache
+.phpunit.cache
+
+# Caches/logs/uploads do Laravel (o entrypoint recria a estrutura)
+bootstrap/cache/*
+storage/app
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+
+# Documentação, integração WordPress e artefatos de deploy
+docs
+wordpress
+Makefile
+docker-compose*.yml
+backups
+.deploy-backup
+*.sql.gz
+*.sql.gz.sha256
+
+# Editores/OS
+.idea
+.vscode
+.DS_Store
+Thumbs.db
