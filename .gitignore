@@ -20,3 +20,6 @@ client_secret.json
 .deploy-backup/
 *.sql.gz
 *.sql.gz.sha256
+
+# Relatórios de auditoria (não versionar)
+docs/auditoria/
