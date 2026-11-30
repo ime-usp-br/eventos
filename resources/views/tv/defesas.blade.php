@@ -21,6 +21,26 @@
         <link href="{{ asset('css/tv/bootstrap.min.css') }}" rel="stylesheet" />
         <link href="{{ asset('css/tv/styles.css').'?v=2' }}" rel="stylesheet" />
 
+        <style>
+            .tv-controle {
+                position: fixed;
+                top: 0.75rem;
+                right: 0.75rem;
+                z-index: 1080;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .carousel-item {
+                    transition: none !important;
+                }
+
+                .carousel-control-prev,
+                .carousel-control-next {
+                    transition: none !important;
+                }
+            }
+        </style>
+
 
         <!-- JQuery -->
         <script src="{{ asset('js/tv/jquery-3.6.0.min.js') }}"></script>
@@ -43,6 +63,15 @@
             </div>
         </div>
         <div class="container-fluid p-0" id="page">
+            <main role="main" id="main-content" tabindex="-1">
+            <div class="tv-controle">
+                <button type="button"
+                        id="tv-carousel-toggle"
+                        class="btn btn-light"
+                        aria-label="Pausar apresentação automática">
+                    Pausar
+                </button>
+            </div>
             <div id="carouselExampleSlidesOnly" class="carousel slide" data-bs-ride="carousel">
                 <div class="carousel-inner">
                     @php $first = true; @endphp
@@ -123,6 +152,7 @@
                     @endforeach
                 </div>
             </div>
+            </main>
             <div id="footer" style="display:none;">
                 <div class="row">
                     <div class="col-1"></div>
@@ -134,5 +164,48 @@
                 </div>
             </div>
         </div>
+        <script>
+            (function () {
+                var carouselElement = document.getElementById('carouselExampleSlidesOnly');
+                var toggle = document.getElementById('tv-carousel-toggle');
+
+                if (!carouselElement || !toggle || !window.bootstrap) {
+                    return;
+                }
+
+                var carousel = bootstrap.Carousel.getOrCreateInstance(carouselElement, { ride: 'carousel' });
+                var reduceMotion = window.matchMedia
+                    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+                function setPaused(paused) {
+                    toggle.dataset.paused = paused ? 'true' : 'false';
+                    toggle.textContent = paused ? 'Retomar' : 'Pausar';
+                    toggle.setAttribute(
+                        'aria-label',
+                        paused ? 'Retomar apresentação automática' : 'Pausar apresentação automática'
+                    );
+                }
+
+                if (reduceMotion) {
+                    carousel.pause();
+                    setPaused(true);
+                } else {
+                    carousel.cycle();
+                    setPaused(false);
+                }
+
+                toggle.addEventListener('click', function () {
+                    if (toggle.dataset.paused === 'true') {
+                        carousel.cycle();
+                        toggle.dataset.paused = 'false';
+                        setPaused(false);
+                    } else {
+                        carousel.pause();
+                        toggle.dataset.paused = 'true';
+                        setPaused(true);
+                    }
+                });
+            })();
+        </script>
     </body>
 </html>

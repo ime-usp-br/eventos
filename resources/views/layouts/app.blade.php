@@ -30,9 +30,10 @@
 @endsection
 
 
-@section('content')
+@section('navigation')
+<a class="skip-link" href="#main-content">Pular para o conteúdo principal</a>
 @if(Auth::check())
-  <div id="layout_menu">
+  <nav id="layout_menu" aria-label="Menu de navegação principal">
       <ul id="menulateral" class="menulist mb-5">
           <li class="menuHeader">Acesso Restrito</li>
           <li>
@@ -59,30 +60,33 @@
         <li>
             <form style="padding:0px;" action="{{ route('logout') }}" method="POST" id="logout_form2">
                 @csrf
-                <a onclick="document.getElementById('logout_form2').submit(); return false;">Sair</a>
+                <button type="submit" class="button-link" aria-label="Sair do sistema">Sair</button>
             </form>
         </li>
       </ul>
-  </div>
+  </nav>
 @endif
-<div id="layout_conteudo">
-    @if ($errors->any())
-        <div class="alert alert-danger">
-            <ul>
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
+@endsection
 
-    <div class="flash-message">
-        @foreach (['danger', 'warning', 'success', 'info'] as $msg)
-            @if(Session::has('alert-' . $msg))
-                <p class="alert alert-{{ $msg }}">{{ Session::get('alert-' . $msg) }}</p>
-                <?php Session::forget('alert-' . $msg) ?>
-            @endif
-        @endforeach
+@section('content')
+    <div id="layout_conteudo">
+        @if ($errors->any())
+            <div class="alert alert-danger">
+                <ul>
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <div class="flash-message">
+            @foreach (['danger', 'warning', 'success', 'info'] as $msg)
+                @if(Session::has('alert-' . $msg))
+                    <p class="alert alert-{{ $msg }}">{{ Session::get('alert-' . $msg) }}</p>
+                    <?php Session::forget('alert-' . $msg) ?>
+                @endif
+            @endforeach
+        </div>
     </div>
-</div>
 @endsection
