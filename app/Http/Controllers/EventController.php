@@ -188,13 +188,13 @@ class EventController extends Controller
             if($request->hasValidSignature()){
                 $hasValidSignature = true;
             }else{
-                abort(403);
+                abort(403, "O link de acesso ao evento é inválido ou expirou.");
             }
         }elseif(Auth::check()){
             if(Auth::user()->hasRole(["Administrador", "Moderador"])){
                 $hasValidSignature = false;
             }else{
-                abort(403);
+                abort(403, "Você não tem permissão para acessar este evento.");
             }
         }else{
             return redirect("/login");
@@ -213,7 +213,7 @@ class EventController extends Controller
     {
         if(Auth::check()){
             if(!Auth::user()->hasRole(["Administrador", "Moderador"]) and $event->criador->id != Auth::user()->id){
-                abort(403);
+                abort(403, "Você não tem permissão para editar este evento.");
             }
         }else{
             return redirect("/login");
@@ -233,7 +233,7 @@ class EventController extends Controller
     {
         if(Auth::check()){
             if(!Auth::user()->hasRole(["Administrador", "Moderador"]) and $event->criador->id != Auth::user()->id){
-                abort(403);
+                abort(403, "Você não tem permissão para atualizar este evento.");
             }
         }else{
             return redirect("/login");
@@ -290,7 +290,7 @@ class EventController extends Controller
     {
         if(Auth::check()){
             if(!Auth::user()->hasRole(["Administrador", "Moderador"]) and $event->criador->id != Auth::user()->id){
-                abort(403);
+                abort(403, "Você não tem permissão para remover este evento.");
             }
         }else{
             return redirect("/login");

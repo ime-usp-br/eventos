@@ -41,13 +41,15 @@ class RegistrationController extends Controller
      */
     public function create($slug)
     {
-        $evento = Event::where("slug", $slug)
-                        ->where("inscricaoPeloSistema",1)
+        $publicoParaInscricao = Event::where("slug", $slug)
+                        ->where("inscricaoPeloSistema",1);
+
+        $evento = (clone $publicoParaInscricao)
                         ->where("dataInicioInscricoes","<=",now())
                         ->where("dataFimInscricoes",">=", now())->first();
         
         if(!$evento){
-            abort(403);
+            $this->abortInscricaoIndisponivel($publicoParaInscricao);
         }
 
         $html = view("registration.create", compact("evento"))->render();
@@ -65,13 +67,15 @@ class RegistrationController extends Controller
      */
     public function store(StoreRegistrationRequest $request, $slug)
     {
-        $evento = Event::where("slug", $slug)
-                        ->where("inscricaoPeloSistema",1)
+        $publicoParaInscricao = Event::where("slug", $slug)
+                        ->where("inscricaoPeloSistema",1);
+
+        $evento = (clone $publicoParaInscricao)
                         ->where("dataInicioInscricoes","<=",now())
                         ->where("dataFimInscricoes",">=", now())->first();
 
         if(!$evento){
-            abort(403);
+            $this->abortInscricaoIndisponivel($publicoParaInscricao);
         }
 
         $validated = $request->validated();
@@ -154,5 +158,20 @@ class RegistrationController extends Controller
         Session::flash("alert-success", "Inscrição removida");
 
         return redirect("/");
+    }
+
+    /**
+     * Aborta a inscrição com mensagem de negócio adequada ao motivo da indisponibilidade.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $publicoParaInscricao
+     * @return void
+     */
+    private function abortInscricaoIndisponivel($publicoParaInscricao)
+    {
+        if ($publicoParaInscricao->exists()) {
+            abort(403, "As inscrições para este evento estão fora do prazo.");
+        }
+
+        abort(403, "Slug de inscrição inválido. Verifique o endereço acessado.");
     }
 }
