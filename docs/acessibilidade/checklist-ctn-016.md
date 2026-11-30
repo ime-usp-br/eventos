@@ -1,11 +1,13 @@
 # Checklist CTN-016 — Acessibilidade dos fluxos críticos
 
 - **Ciclo:** 01
-- **Etapa:** ETP-027 (layout, navegação, logout e TV)
+- **Etapa:** ETP-027 (layout, navegação, logout e TV) e ETP-028 (formulários,
+  tabelas e ações destrutivas)
 - **Normas:** `CTN-016`, `DTC-010`, `RGN-016`, `RRS-004`
 - **Data de registro:** 2026-11-30
-- **Escopo automatizado desta etapa:** layout autenticado, logout da aplicação e
-  tela pública da TV (`/tv/defesas`).
+- **Escopo automatizado desta etapa:** layout autenticado, logout da aplicação,
+  tela pública da TV (`/tv/defesas`), formulários de inscrição/evento/defesa/
+  usuário, tabela de usuários e ações de editar/excluir.
 - **Escopo manual assistivo:** sessões com leitor de tela por fluxo crítico;
   execução a cargo da equipe de acessibilidade/QA (prazo em
   `docs/acessibilidade/divida-e-prazos.md`).
@@ -33,6 +35,25 @@ Fonte: `docs/auditoria/consolidado/execucao/ETP-027-volta-3-testes.log`.
 
 Arquivo de teste: `tests/Feature/Accessibility/LayoutA11yTest.php` (3 casos).
 
+### 1.2 ETP-028 — formulários, tabelas e ações destrutivas
+
+Fonte: `docs/auditoria/consolidado/execucao/ETP-028-volta-1-testes.log`.
+
+| Item | Verificação | Resultado |
+| --- | --- | --- |
+| Campos de inscrição com `label for`/`id` | `FormA11yTest::test_registration_form_fields_have_labels_and_errors_are_announced` | PASS |
+| Campos de evento com `label for`/`id` | `FormA11yTest::test_event_form_fields_have_labels_and_errors_are_announced` | PASS |
+| Campos de defesa com `label for`/`id` | `FormA11yTest::test_defense_form_fields_have_labels_and_errors_are_announced` | PASS |
+| Campos de usuário e "Logar como" com rótulos | `FormA11yTest::test_user_forms_have_labels_and_errors_are_announced` | PASS |
+| Erro com `aria-invalid` e `aria-describedby` | asserções nos quatro fluxos (inscrição, evento, defesa, usuário) | PASS |
+| Resumo de erro com `role="alert"`/`aria-live="assertive"` | `assertSee('aria-live="assertive"')` | PASS |
+| Tabela de usuários com `caption`/`scope` e ação rotulada | `FormA11yTest::test_users_table_is_keyboard_operable_with_accessible_edit_action` | PASS |
+| Ações de editar/excluir com nome acessível | `FormA11yTest::test_event_and_defense_actions_have_accessible_names` | PASS |
+| Card de defesa operável por teclado | botão com `aria-expanded`/`aria-controls` no cabeçalho | PASS |
+| Suíte completa | `make test` → exit 0; Tests: 104, Assertions: 1071 | PASS |
+
+Arquivo de teste: `tests/Feature/Accessibility/FormA11yTest.php` (6 casos).
+
 ## 2. Checklist manual por teclado (roteiro)
 
 Executar em navegador atual (Chrome/Firefox) sem mouse. Marcar `[x]` somente
@@ -55,6 +76,18 @@ após execução real.
 - [ ] **TV — redução de movimento:** com "reduzir movimento" ativo no sistema
       operacional, o carrossel inicia pausado e não há transição animada.
 - [ ] **Zoom 200%:** layout permanece utilizável, sem perda de conteúdo.
+- [ ] **Inscrição — teclado:** percorrer todos os campos com `Tab`; cada campo
+      anuncia o rótulo correto e, após envio inválido, o resumo de erro
+      (`role="alert"`) é anunciado sem retirar o foco do formulário.
+- [ ] **Evento/defesa/usuário — teclado:** todos os campos, selects e
+      checkboxes são alcançáveis e associados ao rótulo; os erros anunciam
+      `aria-invalid` e a descrição do campo.
+- [ ] **Defesas — expansão:** `Tab` até o botão de expandir do card, `Enter`
+      abre/fecha os detalhes e `aria-expanded` alterna entre `false`/`true`.
+- [ ] **Ações destrutivas:** editar/excluir de eventos, defesas e usuários são
+      anunciados com nome acessível e acionáveis por `Enter`/`Espaço`.
+- [ ] **Tabela de usuários:** cabeçalhos com `scope` são anunciados e a ação de
+      edição é acionável por teclado.
 
 ## 3. Checklist manual com leitor de tela (roteiro)
 
@@ -87,4 +120,7 @@ Executar com NVDA (Windows) ou VoiceOver (macOS). Marcar `[x]` após execução.
 - O logout do layout da aplicação é acessível; o logout duplicado do tema
   congelado permanece como divergência `A11Y-DIV-01` em
   `docs/acessibilidade/divida-e-prazos.md`, com prazo.
-- Itens de formulário/tabela pertencem à ETP-028 e não são declarados aqui.
+- A ETP-028 corrigiu `A11Y-DIV-02` (rótulos, erros anunciados, tabela de
+  usuários e ações rotuladas). A verificação manual por teclado/leitor de tela
+  permanece como roteiro até execução datada; não há declaração de conformidade
+  plena (`DTC-010`).

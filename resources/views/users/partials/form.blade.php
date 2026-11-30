@@ -1,10 +1,11 @@
 <div class="row custom-form-group justify-content-center">
     <div class="col-12 col-md-6 text-md-right">
-        <label for="nome">Nome *</label>
+        <label for="name">Nome *</label>
     </div>
     <div class="col-12 col-md-6">
         <input class="custom-form-control" type="text" name="name" id="name" style="max-width:400px;"
             value='{{ $user->name ?? ""}}'
+            @error('name') aria-invalid="true" aria-describedby="name-error" @enderror
         />
     </div>
 </div>
@@ -13,7 +14,7 @@
     <div class="row mb-2">
         <div class="col-4 d-none d-lg-block"></div>
         <div class="col-12 col-md-5">
-            <div class="alert alert-danger rounded-0">
+            <div id="name-error" class="alert alert-danger rounded-0" role="alert">
                 * Campo obrigatório.
             </div>
         </div>
@@ -27,6 +28,7 @@
     <div class="col-12 col-md-6">
         <input class="custom-form-control" type="text" name="email" style="max-width:400px;"
             id="email" value='{{ $user->email ?? ""}}'
+            @error('email') aria-invalid="true" aria-describedby="email-error" @enderror
         />
     </div>
 </div>
@@ -36,7 +38,7 @@
     <div class="row mb-2">
         <div class="col-4 d-none d-lg-block"></div>
         <div class="col-12 col-md-5">
-            <div class="alert alert-danger rounded-0">
+            <div id="email-error" class="alert alert-danger rounded-0" role="alert">
                 * Campo obrigatório.
             </div>
         </div>
@@ -45,13 +47,14 @@
 
 <div class="row custom-form-group justify-content-center">
     <div class="col-12 col-md-6 text-md-right">
-        <label for="role">Perfis *</label>
+        <label id="roles-label">Perfis *</label>
     </div>
-    <div class="col-12 col-md-6">
+    <div class="col-12 col-md-6" role="group" aria-labelledby="roles-label">
         @foreach ($roles as $role)
             <div>
                 <input class="checkbox" type="checkbox" name="roles[]" id="check-box-{{$role->id}}" 
-                value="{{ $role->name }}" {{ $user->roles->contains("name", $role->name) ? "checked" : "" }} />
+                value="{{ $role->name }}" {{ $user->roles->contains("name", $role->name) ? "checked" : "" }}
+                @error('roles') aria-invalid="true" aria-describedby="roles-error" @enderror />
                 <label for="check-box-{{$role->id}}">{{$role->name}}</label>
             </div>
         @endforeach 
@@ -63,7 +66,7 @@
     <div class="row mb-2">
         <div class="col-4 d-none d-lg-block"></div>
         <div class="col-12 col-md-5">
-            <div class="alert alert-danger rounded-0">
+            <div id="roles-error" class="alert alert-danger rounded-0" role="alert">
                 * Você deve escolher ao menos um perfil.
             </div>
         </div>

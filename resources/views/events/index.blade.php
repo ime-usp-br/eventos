@@ -56,17 +56,19 @@
                                         @include('events.modals.emailSendingConfirmation', ['eventoID'=>$evento->id])
                                         <div class="col-sm-auto px-2">
                                             @if(!$evento->aprovado)
-                                                <a class="btn btn-outline-success btn-sm"
+                                                <button type="button" class="btn btn-outline-success btn-sm"
                                                     data-toggle="modal"
                                                     data-target="{{ '#emailSendingConfirmationModal' . $evento->id  }}"
+                                                    aria-label="Validar evento {{ $evento->titulo }}"
                                                 >
                                                         Validar Evento
-                                                </a>
+                                                </button>
                                             @else
                                                 <form method="POST"  action="{{ route('events.invalidate',$evento) }}" style="display: inline;">
                                                     @csrf
                                                     @method('put')
-                                                    <button class="btn btn-outline-danger btn-sm" type="submit">
+                                                    <button class="btn btn-outline-danger btn-sm" type="submit"
+                                                        aria-label="Invalidar evento {{ $evento->titulo }}">
                                                         Invalidar Evento
                                                     </button>
                                                 </form>
@@ -92,16 +94,18 @@
                                         <a class="text-dark text-decoration-none"
                                             data-toggle="tooltip" data-placement="top"
                                             title="Editar"
+                                            aria-label="Editar evento {{ $evento->titulo }}"
                                             href="{{ route('events.edit', $evento) }}"
                                         >
-                                            <i class="fas fa-edit"></i>
+                                            <i class="fas fa-edit" aria-hidden="true"></i>
                                         </a>
                                         <form method="post"  action="{{ route('events.destroy',$evento) }}" style="display: inline;">
                                             @method('delete')
                                             @csrf
                                             <button class="btn p-0"
+                                                aria-label="Excluir evento {{ $evento->titulo }}"
                                                 onclick="return confirm('Você tem certeza que deseja excluir esse evento?')" >
-                                                <i class="fas fa-trash-alt"></i>
+                                                <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                             </button>
                                         </form>
                                     </div>

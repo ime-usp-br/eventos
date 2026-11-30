@@ -48,11 +48,22 @@
                     <div class="card mb-3">
 
 
-                        <div class="card-header" data-toggle="collapse"  class="accordion-toggle" data-target="{{ '#collapse-'.$defesa->id }}">
+                        <div class="card-header">
                             <div class="row justify-content-between">
                                 <div class="row justify-content-start ml-0">
                                     <div class="col-sm-auto pl-2" style="margin-top:5px;">
                                         <b>{{$defesa->aluno->nome}}</b>
+                                    </div>
+                                    <div class="col-sm-auto px-2 align-self-center">
+                                        <button type="button" class="btn btn-link btn-sm accordion-toggle p-0"
+                                            data-toggle="collapse"
+                                            data-target="{{ '#collapse-'.$defesa->id }}"
+                                            aria-expanded="false"
+                                            aria-controls="{{ 'collapse-'.$defesa->id }}"
+                                            aria-label="Expandir detalhes da defesa de {{ $defesa->aluno->nome }}"
+                                        >
+                                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                                        </button>
                                     </div>
                                 </div>
                                 @if(Auth::user()->hasRole(["Administrador", "Moderador", "Secretario da Pós-Graduação"]))
@@ -60,16 +71,18 @@
                                         <a class="text-dark text-decoration-none"
                                             data-toggle="tooltip" data-placement="top"
                                             title="Editar"
+                                            aria-label="Editar defesa de {{ $defesa->aluno->nome }}"
                                             href="{{ route('defenses.edit', $defesa) }}"
                                         >
-                                            <i class="fas fa-edit"></i>
+                                            <i class="fas fa-edit" aria-hidden="true"></i>
                                         </a>
                                         <form method="post"  action="{{ route('defenses.destroy',$defesa) }}" style="display: inline;">
                                             @method('delete')
                                             @csrf
                                             <button class="btn p-0"
+                                                aria-label="Excluir defesa de {{ $defesa->aluno->nome }}"
                                                 onclick="return confirm('Você tem certeza que deseja excluir essa defesa?')" >
-                                                <i class="fas fa-trash-alt"></i>
+                                                <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                             </button>
                                         </form>
                                     </div>

@@ -55,20 +55,26 @@
         <div class="col-lg-auto pr-0 mt-1">
             <label for="local">Local*:</label>
             <a  class="text-dark text-decoration-none"
+                href="#"
+                role="button"
+                aria-label="Cadastrar novo local"
                 data-toggle="modal"
                 data-target="#locationCreateModal"
                 title="Cadastrar Novo Local"  style="cursor: pointer;"
             >
-                <i class="fas fa-plus-circle"></i>
+                <i class="fas fa-plus-circle" aria-hidden="true"></i>
             </a>
         </div>
         <div class="col-lg">
-            <select class="custom-form-control" name="local" id="local">
+            <select class="custom-form-control" name="local" id="local" @error('local') aria-invalid="true" aria-describedby="local-error" @enderror>
                 <option value=""></option>
                 @foreach(App\Models\Location::all() as $local)
                     <option value="{{ $local->nome }}" {{ $local->nome==old('local') ? "selected" : ($local->id==$defesa->localID  ? "selected" : "" ) }}>{{ $local->nome }}</option>
                 @endforeach
             </select>
+            @error('local')
+                <span id="local-error" class="text-danger d-block" role="alert">{{ $message }}</span>
+            @enderror
         </div>
     </div>
     <div class="row col-lg">
@@ -78,7 +84,11 @@
         <div class="col-lg">
             <input class="custom-form-control" type="text" name="link" id="link"
                 value="{{ old('link') ?? $defesa->link ?? ''}}"
+                @error('link') aria-invalid="true" aria-describedby="link-error" @enderror
             />
+            @error('link')
+                <span id="link-error" class="text-danger d-block" role="alert">{{ $message }}</span>
+            @enderror
         </div>
     </div>
 </div>
@@ -92,7 +102,11 @@
             <input class="custom-form-control custom-datepicker"
                 type="text" name="data" id="data" autocomplete="off"
                 value="{{ old('data') ?? $defesa->data ?? ''}}" style="max-width:150px;"
+                @error('data') aria-invalid="true" aria-describedby="data-error" @enderror
             />
+            @error('data')
+                <span id="data-error" class="text-danger d-block" role="alert">{{ $message }}</span>
+            @enderror
         </div>
     </div>
     <div class="row col-lg">
@@ -103,7 +117,11 @@
             <input class="custom-form-control custom-timepicker"
                 name="horario" id="horario" autocomplete="off" style="max-width:100px;"
                 value="{{ old('horario') ?? $defesa->horario ?? ''}}"
+                @error('horario') aria-invalid="true" aria-describedby="horario-error" @enderror
             />
+            @error('horario')
+                <span id="horario-error" class="text-danger d-block" role="alert">{{ $message }}</span>
+            @enderror
         </div>
     </div>
 </div>
@@ -132,15 +150,17 @@
                                     <label id="label-institution-'+member_id+'" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none"
                                         id="btn-remove-institution-'+member_id+'" style="position:relative;top:-3px;"
-                                        onclick="{{ 'removeInstitution(\''.$membro->id.'\')' }}"
+                                        href="#" role="button" aria-label="Remover instituição do membro"
+                                        onclick="{{ 'removeInstitution(\''.$membro->id.'\'); return false;' }}"
                                     >
-                                        <i class="fas fa-trash-alt"></i>
+                                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </a>
                                 @else
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none" id="btn-addInstitution" 
+                                        href="#" role="button" aria-label="Adicionar instituição do membro"
                                         data-toggle="modal" data-target="#addInstitutionModal" data-id="{{$membro->id}}" style="position:relative;top:-3px;"
                                         title="Adicionar Instituição">
-                                        <i class="fas fa-plus-circle"></i>
+                                        <i class="fas fa-plus-circle" aria-hidden="true"></i>
                                     </a>
                                 @endif
                             </div>
@@ -165,15 +185,17 @@
                                     <label id="label-institution-'+member_id+'" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none"
                                         id="btn-remove-institution-'+member_id+'" style="position:relative;top:-3px;"
-                                        onclick="{{ 'removeInstitution(\''.$membro->id.'\')' }}"
+                                        href="#" role="button" aria-label="Remover instituição do membro"
+                                        onclick="{{ 'removeInstitution(\''.$membro->id.'\'); return false;' }}"
                                     >
-                                        <i class="fas fa-trash-alt"></i>
+                                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </a>
                                 @else
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none" id="btn-addInstitution" 
+                                        href="#" role="button" aria-label="Adicionar instituição do membro"
                                         data-toggle="modal" data-target="#addInstitutionModal" data-id="{{$membro->id}}" style="position:relative;top:-3px;"
                                         title="Adicionar Instituição">
-                                        <i class="fas fa-plus-circle"></i>
+                                        <i class="fas fa-plus-circle" aria-hidden="true"></i>
                                     </a>
                                 @endif
                             </div>
@@ -198,15 +220,17 @@
                                     <label id="label-institution-'+member_id+'" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none"
                                         id="btn-remove-institution-'+member_id+'" style="position:relative;top:-3px;"
-                                        onclick="{{ 'removeInstitution(\''.$membro->id.'\')' }}"
+                                        href="#" role="button" aria-label="Remover instituição do membro"
+                                        onclick="{{ 'removeInstitution(\''.$membro->id.'\'); return false;' }}"
                                     >
-                                        <i class="fas fa-trash-alt"></i>
+                                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </a>
                                 @else
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none" id="btn-addInstitution" 
+                                        href="#" role="button" aria-label="Adicionar instituição do membro"
                                         data-toggle="modal" data-target="#addInstitutionModal" data-id="{{$membro->id}}" style="position:relative;top:-3px;"
                                         title="Adicionar Instituição">
-                                        <i class="fas fa-plus-circle"></i>
+                                        <i class="fas fa-plus-circle" aria-hidden="true"></i>
                                     </a>
                                 @endif
                             </div>
@@ -232,15 +256,17 @@
                                     <label id="label-institution-'+member_id+'" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none"
                                         id="btn-remove-institution-'+member_id+'" style="position:relative;top:-3px;"
-                                        onclick="{{ 'removeInstitution(\''.$membro->id.'\')' }}"
+                                        href="#" role="button" aria-label="Remover instituição do membro"
+                                        onclick="{{ 'removeInstitution(\''.$membro->id.'\'); return false;' }}"
                                     >
-                                        <i class="fas fa-trash-alt"></i>
+                                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </a>
                                 @else
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none" id="btn-addInstitution" 
+                                        href="#" role="button" aria-label="Adicionar instituição do membro"
                                         data-toggle="modal" data-target="#addInstitutionModal" data-id="{{$membro->id}}" style="position:relative;top:-3px;"
                                         title="Adicionar Instituição">
-                                        <i class="fas fa-plus-circle"></i>
+                                        <i class="fas fa-plus-circle" aria-hidden="true"></i>
                                     </a>
                                 @endif
                             </div>
