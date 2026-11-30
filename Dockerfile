@@ -87,6 +87,19 @@ RUN chmod +x /usr/local/bin/install-php-extensions \
         intl \
         gd
 
+# Validação fail-closed da matriz de extensões (ETP-012). O build falha se
+# alguma extensão exigida pelo runtime não estiver carregada, evitando imagem
+# PHP 8.4 aparentemente válida com pdo_dblib/FreeTDS ausente em runtime.
+RUN php -r ' \
+        $required = ["pdo_mysql", "pdo_pgsql", "pdo_dblib", "mbstring", "exif", "pcntl", "bcmath", "zip", "intl", "gd"]; \
+        $missing = array_values(array_filter($required, fn ($ext) => !extension_loaded($ext))); \
+        if ($missing) { \
+            fwrite(STDERR, "Extensões ausentes: " . implode(", ", $missing) . PHP_EOL); \
+            exit(1); \
+        } \
+        fwrite(STDOUT, "Matriz de extensões OK: " . implode(", ", $required) . PHP_EOL); \
+    '
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
