@@ -6,7 +6,6 @@ use App\Http\Controllers\EventController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\ApiController;
 use App\Http\Controllers\DefenseController;
-use App\Http\Controllers\GoogleController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\TVController;
 
@@ -48,9 +47,6 @@ Route::get("/api/defesas", [ApiController::class, "getAllDefenses"]);
 
 Route::get("/defenses/import",[DefenseController::class, "importFromReplicado"])->name("defenses.import");
 Route::resource("defenses", DefenseController::class);
-
-Route::get("/google/login", [GoogleController::class, "login"])->name("google.login");
-Route::get("/google/callback", [GoogleController::class, "callback"]);
 
 Route::get("/inscricao/{slug}", [RegistrationController::class, "create"])->name("registration.create");
 Route::post("/inscricao/{slug}", [RegistrationController::class, "store"])->name("registration.store");
