@@ -6,6 +6,7 @@
 
 # Ambiente e segredos
 .env*
+!.env.testing
 client_secret.json
 *.pem
 *.key
