@@ -1,0 +1,209 @@
+# =============================================================================
+# Eventos IME — stack descartável de testes E2E de navegador (Playwright)
+# =============================================================================
+# Semelhanças com docker-compose.test.yml: banco efêmero (tmpfs) e stack
+# isolada, sem tocar dev/homologação/produção.
+#
+# Diferenças: aqui sobe a aplicação HTTP real (app php-fpm + web nginx), um
+# Mailpit para inspeção de e-mails e um runner Playwright. O login é feito por
+# `SENHAUNICA_ALLOWS_LOGINLOCAL=true` (rota /loginlocal), que a própria
+# biblioteca uspdev/senhaunica-socialite expõe para ambientes sem OAuth real.
+# Nenhum teste depende de SMTP externo, Replicado ou Senha Única da USP.
+#
+# Uso recomendado:
+#   ./scripts/run_e2e.sh
+#   # ou
+#   make test-e2e
+#
+# Manual:
+#   docker compose -p eventos-e2e -f docker-compose.e2e.yml up -d --build --wait db app web mailpit
+#   docker compose -p eventos-e2e -f docker-compose.e2e.yml run --rm e2e
+#   docker compose -p eventos-e2e -f docker-compose.e2e.yml down -v
+# =============================================================================
+
+name: eventos-e2e
+
+x-app-environment: &app-environment
+    APP_NAME: "Eventos IME (e2e)"
+    # DEPLOY_ENV é o contrato do docker/entrypoint.sh (dev|homolog|prod).
+    DEPLOY_ENV: dev
+    APP_ENV: local
+    APP_DEBUG: "true"
+    APP_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    APP_URL: "http://web"
+    ASSET_URL: ""
+    FORCE_HTTPS: "false"
+    APP_STORAGE: "/var/www/storage/app"
+    TZ: "America/Sao_Paulo"
+    WEB_PORT: "80"
+
+    LOG_CHANNEL: stderr
+    LOG_LEVEL: debug
+
+    DB_CONNECTION: mysql
+    DB_HOST: db
+    DB_PORT: "3306"
+    DB_DATABASE: eventos_e2e
+    DB_USERNAME: eventos
+    DB_PASSWORD: eventos
+    DB_WAIT_TIMEOUT: "60"
+    DB_WAIT_INTERVAL: "2"
+
+    # Sessão em arquivo: o login precisa sobreviver entre requisições.
+    BROADCAST_DRIVER: log
+    CACHE_DRIVER: file
+    FILESYSTEM_DRIVER: local
+    # sync: notificações são enviadas no próprio request, prontas para asserts.
+    QUEUE_CONNECTION: sync
+    SESSION_DRIVER: file
+    SESSION_LIFETIME: "120"
+    SESSION_SECURE_COOKIE: "false"
+
+    MAIL_MAILER: smtp
+    MAIL_HOST: mailpit
+    MAIL_PORT: "1025"
+    MAIL_FROM_ADDRESS: "noreply@eventos.e2e"
+    MAIL_FROM_NAME: "Eventos IME (e2e)"
+
+    # Habilita /loginlocal (e-mail + senha) para autenticação determinística.
+    SENHAUNICA_ALLOWS_LOGINLOCAL: "true"
+    SENHAUNICA_KEY: e2e-key
+    SENHAUNICA_SECRET: e2e-secret
+    SENHAUNICA_CALLBACK_ID: "1"
+    SENHAUNICA_DEV: "no"
+    SENHAUNICA_USAR_REPLICADO: "false"
+
+    # Flags do entrypoint.
+    RUN_MIGRATIONS: "true"
+    RUN_SEEDERS: "false"
+    WARM_CACHE: "false"
+    MIGRATION_REQUIRE_BACKUP: "false"
+
+services:
+    # Runtime HTTP (php-fpm). Sem portas publicadas; o nginx é o único exposto.
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        image: "eventos-e2e-app:latest"
+        restart: "no"
+        init: true
+        working_dir: /var/www
+        environment:
+            <<: *app-environment
+            CONTAINER_ROLE: web
+        expose:
+            - "9000"
+        volumes:
+            - e2e-storage:/var/www/storage
+        depends_on:
+            db:
+                condition: service_healthy
+        networks:
+            - default
+
+    # Proxy HTTP de teste, espelhando o caminho de produção nginx -> php-fpm.
+    web:
+        build:
+            context: .
+            dockerfile: docker/nginx/Dockerfile
+        image: "eventos-e2e-web:latest"
+        restart: "no"
+        init: true
+        environment:
+            WEB_PORT: "80"
+        ports:
+            - "${E2E_WEB_PORT:-8092}:80"
+        volumes:
+            - e2e-storage:/var/www/storage:ro
+        depends_on:
+            app:
+                condition: service_started
+        healthcheck:
+            # "/" é servido pelo Laravel (não apenas pelo nginx), logo só fica
+            # saudável quando o php-fpm terminou migrations e está atendendo.
+            test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/"]
+            interval: 3s
+            timeout: 5s
+            retries: 40
+            start_period: 90s
+        networks:
+            - default
+
+    db:
+        image: "mysql:8.0"
+        restart: "no"
+        environment:
+            MYSQL_ROOT_PASSWORD: root
+            MYSQL_DATABASE: eventos_e2e
+            MYSQL_USER: eventos
+            MYSQL_PASSWORD: eventos
+        command:
+            - --character-set-server=utf8mb4
+            - --collation-server=utf8mb4_unicode_ci
+        tmpfs:
+            - /var/lib/mysql
+        healthcheck:
+            test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+            interval: 3s
+            timeout: 5s
+            retries: 40
+            start_period: 20s
+        networks:
+            - default
+
+    # Caixa de e-mail de teste: API em http://mailpit:8025 para os asserts.
+    mailpit:
+        image: "axllent/mailpit:latest"
+        restart: "no"
+        environment:
+            MP_MAX_MESSAGES: "500"
+            MP_SMTP_AUTH_ACCEPT_ANY: "1"
+            MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+        expose:
+            - "1025"
+            - "8025"
+        networks:
+            - default
+
+    # Runner Playwright + CLI do Docker (usa o socket para rodar artisan no app).
+    e2e:
+        build:
+            context: ./e2e
+            dockerfile: Dockerfile
+        working_dir: /workspace
+        restart: "no"
+        init: true
+        environment:
+            E2E_BASE_URL: "http://web"
+            E2E_MAILPIT_URL: "http://mailpit:8025"
+            E2E_COMPOSE_FILE: "/workspace/docker-compose.e2e.yml"
+            E2E_APP_SERVICE: app
+            E2E_ARTIFACTS: "/workspace/e2e/artifacts"
+            COMPOSE_PROJECT_NAME: "${COMPOSE_PROJECT_NAME:-eventos-e2e}"
+            TZ: "America/Sao_Paulo"
+        volumes:
+            - .:/workspace
+            - /var/run/docker.sock:/var/run/docker.sock
+        depends_on:
+            web:
+                condition: service_healthy
+            db:
+                condition: service_healthy
+            mailpit:
+                condition: service_started
+        networks:
+            - default
+
+networks:
+    default:
+        driver: bridge
+        ipam:
+            config:
+                # Subnet explícita: o pool padrão do daemon pode estar esgotado
+                # em hosts com muitas stacks. Sobrescreva com E2E_NETWORK_SUBNET
+                # se houver colisão na sua máquina.
+                - subnet: "${E2E_NETWORK_SUBNET:-192.168.32.0/20}"
+
+volumes:
+    e2e-storage:

@@ -32,6 +32,7 @@ storage/framework/views/*
 # Documentação, integração WordPress e artefatos de deploy
 docs
 wordpress
+e2e
 Makefile
 docker-compose*.yml
 backups

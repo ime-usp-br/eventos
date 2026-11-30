@@ -19,7 +19,7 @@ COMPOSE_PROJECT_NAME ?= eventos-local
 TEST_PROJECT_NAME ?= eventos-test
 WEB_PORT ?= 80
 
-.PHONY: help up down migrate seed test logs ps health headers-check config prod-check verify-scope deps-baseline shell db-check backup-db restore-db backup-storage restore-storage
+.PHONY: help up down migrate seed test test-e2e logs ps health headers-check config prod-check verify-scope deps-baseline shell db-check backup-db restore-db backup-storage restore-storage
 
 .DEFAULT_GOAL := help
 
@@ -32,6 +32,7 @@ help:
 		'  migrate       roda migrations no serviço app' \
 		'  seed          roda seeders (somente dev/homologação)' \
 		'  test          executa a suíte isolada em docker-compose.test.yml' \
+		'  test-e2e      executa a suíte E2E Playwright em docker-compose.e2e.yml' \
 		'  logs          acompanha logs (SERVICE=app opcional)' \
 		'  ps            status dos serviços' \
 		'  health        valida o healthcheck HTTP' \
@@ -73,6 +74,9 @@ test:
 	rc=$$?; \
 	$(COMPOSE) -p $(TEST_PROJECT_NAME) -f $(TEST_COMPOSE_FILE) down -v --remove-orphans >/dev/null 2>&1 || true; \
 	exit $$rc
+
+test-e2e:
+	bash scripts/run_e2e.sh
 
 logs:
 	$(COMPOSE) -p $(COMPOSE_PROJECT_NAME) -f $(COMPOSE_FILE) logs -f --tail=200 $(SERVICE)

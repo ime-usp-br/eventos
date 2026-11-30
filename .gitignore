@@ -25,3 +25,8 @@ client_secret.json
 
 # Relatórios de auditoria (não versionar)
 docs/auditoria/
+
+# Artefatos e caches da suíte E2E
+/e2e/artifacts/
+__pycache__/
+.pytest_cache/

@@ -5,6 +5,26 @@
 # ambiente do container. O NPM aponta para http://<projeto>-<env>-web:${WEB_PORT}.
 # =============================================================================
 
+# Fallback dos cabeçalhos encaminhados: quando o NPM (ou outro proxy) envia
+# X-Forwarded-*, esses valores são repassados ao Laravel. Se a aplicação for
+# acessada diretamente (ex.: stack E2E ou diagnóstico local), os valores
+# derivados da própria requisição evitam Host/scheme vazios — sem eles,
+# Laravel gera URLs como "http:" e os redirects de login quebram.
+map $http_x_forwarded_host $eventos_forwarded_host {
+    default $http_x_forwarded_host;
+    ""      $host;
+}
+
+map $http_x_forwarded_proto $eventos_forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
+map $http_x_forwarded_for $eventos_forwarded_for {
+    default $http_x_forwarded_for;
+    ""      $remote_addr;
+}
+
 server {
     listen ${WEB_PORT} default_server;
     listen [::]:${WEB_PORT} default_server;
@@ -74,10 +94,10 @@ server {
 
         # O NPM termina o TLS; repassamos os cabeçalhos para o Laravel
         # (TrustProxies) reconhecer o proxy.
-        fastcgi_param HTTP_X_FORWARDED_FOR $http_x_forwarded_for;
-        fastcgi_param HTTP_X_FORWARDED_HOST $http_x_forwarded_host;
+        fastcgi_param HTTP_X_FORWARDED_FOR $eventos_forwarded_for;
+        fastcgi_param HTTP_X_FORWARDED_HOST $eventos_forwarded_host;
         fastcgi_param HTTP_X_FORWARDED_PORT $http_x_forwarded_port;
-        fastcgi_param HTTP_X_FORWARDED_PROTO $http_x_forwarded_proto;
+        fastcgi_param HTTP_X_FORWARDED_PROTO $eventos_forwarded_proto;
         fastcgi_param HTTP_X_REAL_IP $http_x_real_ip;
 
         include fastcgi_params;

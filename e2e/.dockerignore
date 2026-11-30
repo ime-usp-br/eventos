@@ -1,0 +1,6 @@
+# O código é montado em /workspace em runtime; a imagem só precisa das
+# dependências. Exclui caches e artefatos de execução do contexto de build.
+artifacts
+__pycache__
+.pytest_cache
+*.pyc

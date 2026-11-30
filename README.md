@@ -64,6 +64,25 @@ código de saída do container `app` e remove os volumes ao final. A execução
 direta do PHPUnit fora do container não é suportada, porque a suíte espera o
 MySQL efêmero fornecido pela stack de teste.
 
+### Testes E2E de navegador (Playwright)
+
+A suíte E2E roda contra a aplicação HTTP real (nginx + php-fpm) em uma stack
+descartável definida em [`docker-compose.e2e.yml`](docker-compose.e2e.yml),
+com MySQL efêmero, Mailpit e um runner Playwright:
+
+```sh
+make test-e2e            # sobe a stack, recria o banco, executa e derruba
+E2E_KEEP_STACK=1 make test-e2e   # mantém os containers de pé para debug
+```
+
+O conftest recria o schema e aplica o
+[`E2eSeeder`](database/seeders/E2eSeeder.php) via `php artisan` no serviço
+`app`. A autenticação usa a rota `/loginlocal` da `senhaunica-socialite`
+(e-mail/senha), evitando dependência do OAuth real da USP; usuários e evento
+público semeados estão documentados no próprio seeder. Screenshots e texto da
+página de cenários que falham vão para `e2e/artifacts/defects/`. Nada aqui
+depende de SMTP externo, Replicado ou rede "web" de produção.
+
 ## Prontidão (`make prod-check`)
 
 ```sh
