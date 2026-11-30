@@ -18,6 +18,25 @@ Consulte o registro oficial em
 [`docs/governance/licenca-e-uso-interno.md`](docs/governance/licenca-e-uso-interno.md)
 e o arquivo [`NOTICE`](NOTICE) antes de qualquer publicação.
 
+## Testes
+
+A suíte roda em uma stack Docker isolada definida em
+[`docker-compose.test.yml`](docker-compose.test.yml), sob o projeto Compose
+`eventos-test`. Ela não reutiliza o banco de dev, homologação ou produção: sobe
+um MySQL 8.0 efêmero (volume `tmpfs`), aplica as migrations e executa o PHPUnit
+da aplicação dentro do container `app` (`vendor/bin/phpunit`).
+
+Para executar a suíte completa:
+
+```sh
+make test
+```
+
+O comando sobe a stack de teste com `--abort-on-container-exit`, coleta o
+código de saída do container `app` e remove os volumes ao final. A execução
+direta do PHPUnit fora do container não é suportada, porque a suíte espera o
+MySQL efêmero fornecido pela stack de teste.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
