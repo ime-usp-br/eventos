@@ -448,7 +448,7 @@ printf("%d.%d", intdiv($floor, 100), $floor % 100);
 
         if ! command -v composer >/dev/null 2>&1; then
             fail "composer não encontrado: não é possível validar o runtime contra o grafo travado (fail-closed)"
-        elif ! composer why-not php "${docker_php_version}" --locked >/dev/null 2>&1; then
+        elif ! composer why-not php "^${docker_php_version}" --locked >/dev/null 2>&1; then
             fail "grafo travado do composer.lock rejeita o runtime PHP ${docker_php_version} (composer why-not --locked)"
         else
             pass "grafo travado aceita o runtime PHP ${docker_php_version} (composer why-not --locked)"

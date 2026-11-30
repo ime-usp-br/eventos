@@ -89,8 +89,8 @@ prod-check:
 	sh scripts/prod-check.sh
 
 deps-baseline:
-	@printf '== composer why-not laravel/framework 13 ==\n'; \
-	$(COMPOSER_BIN) why-not laravel/framework 13; printf 'exit=%s\n' "$$?"; \
+	@printf '== composer why-not laravel/framework 13.* ==\n'; \
+	$(COMPOSER_BIN) why-not laravel/framework 13.*; printf 'exit=%s\n' "$$?"; \
 	printf '== composer prohibits php 8.5 ==\n'; \
 	$(COMPOSER_BIN) prohibits php 8.5; printf 'exit=%s\n' "$$?"; \
 	printf '== composer audit --locked ==\n'; \

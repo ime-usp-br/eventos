@@ -51,8 +51,8 @@ A revisão é trimestral e deve ocorrer até a data registrada na tabela abaixo.
 
 | Biblioteca | Última revisão | Próxima revisão | Advisories observados em 2026-11-29 | Ação corretiva |
 |---|---|---|---|---|
-| `uspdev/replicado` | 2026-11-29 | 2027-02-28 | Nenhum advisory no `composer audit --locked` | Atualizada para `1.28.9` em `ETP-010`; reavaliar compatibilidade final em `ETP-011` |
-| `uspdev/senhaunica-socialite` | 2026-11-29 | 2027-02-28 | Nenhum advisory no `composer audit --locked` | Atualizada para `4.5.13` em `ETP-010`; reavaliar transitivos (socialite/manager/spatie) em `ETP-011` |
+| `uspdev/replicado` | 2026-11-29 | 2027-02-28 | Nenhum advisory no `composer audit --locked` | `1.28.9` revalidada em `ETP-011` com Laravel 13.44.1; `illuminate/collections ^13` aceito |
+| `uspdev/senhaunica-socialite` | 2026-11-29 | 2027-02-28 | Nenhum advisory no `composer audit --locked` | `4.5.13` revalidada em `ETP-011` com transitivos `socialite v5.33.0`, `manager 4.10.0`, `spatie/laravel-permission 8.5.1` e `doctrine/dbal 4.6.0` |
 
 Advisory crítico ou de exploração conhecida é triado imediatamente, sem esperar a janela trimestral. A correção pode ser uma atualização de patch dentro da janela fixada, uma nova tag registrada neste documento ou, quando a compatibilidade impedir a correção imediata, o risco é registrado na matriz de dependências com etapa corretiva e justificativa.
 
@@ -85,3 +85,4 @@ A evidência da execução de `ETP-006` fica em `docs/auditoria/consolidado/exec
 |---|---|---|---|
 | 2026-11-29 | `1.15.0` | `4.3.3` | Criação deste registro e pinagem por tag na etapa `ETP-006` do Ciclo 01. |
 | 2026-11-29 | `1.28.9` | `4.5.13` | Atualização da linha intermediária Laravel 10.50.5 na etapa `ETP-010` do Ciclo 01. |
+| 2026-11-29 | `1.28.9` | `4.5.13` | Revalidação das tags no salto Laravel 13.44.1 (`ETP-011`), com transitivos atualizados e `make test` verde. |

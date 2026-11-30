@@ -25,9 +25,10 @@ WORKDIR /app
 COPY composer.json composer.lock ./
 
 # O lock já fixa as versões. O estágio de build pode usar um PHP mais novo que
-# o runtime (8.1) e não tem todas as extensões do runtime; por isso as
-# verificações de plataforma são ignoradas apenas aqui. Essas duas ocorrências
-# são o baseline aceito por make prod-check e devem ser removidas em ETP-012.
+# o runtime (8.4) e não tem todas as extensões do runtime (por exemplo,
+# pdo_dblib); por isso as verificações de plataforma são ignoradas apenas aqui.
+# Essas duas ocorrências são o baseline aceito por make prod-check e devem ser
+# removidas em ETP-013, junto com a verificação de plataforma no estágio final.
 # A imagem final NÃO executa composer check-platform-reqs: este build não prova
 # compatibilidade de plataforma. A validação depende do runtime com as
 # extensões instaladas, executada por prod-check quando o host coincide com o
@@ -51,7 +52,7 @@ RUN if [ "${INSTALL_DEV}" = "true" ]; then \
             --ignore-platform-reqs; \
     fi
 
-FROM php:8.1-fpm-bookworm
+FROM php:8.4-fpm-bookworm
 
 ARG INSTALL_DEV
 

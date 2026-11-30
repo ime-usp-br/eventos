@@ -8,16 +8,16 @@ e-mail, API pública somente de leitura e painéis de TV.
 
 | Item | Valor atual | Evidência |
 |---|---|---|
-| Runtime PHP | `php:8.1-fpm-bookworm` | `Dockerfile` (`FROM`) |
-| Framework | Laravel `v10.50.5` (linha intermediária do upgrade) | `composer.lock` |
+| Runtime PHP | `php:8.4-fpm-bookworm` | `Dockerfile` (`FROM`) |
+| Framework | Laravel `v13.44.1` (salto `ETP-011`) | `composer.lock` |
 | Banco | MySQL externo por domínio (dev/homologação/produção) | `docker-compose.yml`, `docs/deploy/README.md` |
 | Deploy | Portainer + Nginx Proxy Manager | `docs/deploy/README.md` |
-| Testes | PHPUnit 10.5 em stack Docker isolada com MySQL 8.0 efêmero | `phpunit.xml`, `docker-compose.test.yml` |
+| Testes | PHPUnit 12.5 em stack Docker isolada com MySQL 8.0 efêmero | `phpunit.xml`, `docker-compose.test.yml` |
 
-O código está na linha intermediária do upgrade, com PHP 8.1 e Laravel 10.50.5.
-A atualização faseada para PHP 8.5 e Laravel 13 continua planejada e documentada
-em [`docs/upgrade/README.md`](docs/upgrade/README.md); este repositório não
-declara a atualização concluída.
+O código está na linha do salto `ETP-011`, com PHP 8.4 e Laravel 13.44.1. O
+fechamento em PHP 8.5 (`ETP-013`) continua planejado e documentado em
+[`docs/upgrade/README.md`](docs/upgrade/README.md); este repositório não
+declara a atualização final concluída.
 
 Não há pipeline de CI/CD, SCA ou SAST no repositório. Testes e verificações são
 executados manualmente pelos alvos do `Makefile`; não existem badges de build.
