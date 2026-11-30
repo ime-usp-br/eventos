@@ -14,8 +14,8 @@
         "laravel/sanctum": "^2.11",
         "laravel/tinker": "^2.5",
         "uspdev/laravel-usp-theme": "dev-master",
-        "uspdev/replicado": "^1.13",
-        "uspdev/senhaunica-socialite": "^4.3"
+        "uspdev/replicado": ">=1.15.0 <1.15.1",
+        "uspdev/senhaunica-socialite": ">=4.3.3 <4.3.4"
     },
     "require-dev": {
         "facade/ignition": "^2.5",

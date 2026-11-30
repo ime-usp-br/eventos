@@ -33,14 +33,25 @@ Legenda das decisões: **Atualizar** = manter o mesmo fornecedor e subir para a 
 | `laravel/sanctum` | `v2.15.1` | Exige `illuminate/* ^6.9\|^7.0\|^8.0\|^9.0`. | `v4.5.0` (major 4, exige `^12.0\|^13.0`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v4.5.0`. |
 | `laravel/tinker` | `v2.7.3` | Major 2 vai até Illuminate 12; não declara Laravel 13. | `v3.2.0` (major 3, exige `^12.0\|^13.0`) | Advisory transitivo `psy/psysh` CVE-2026-25129 (`<=0.12.18`); `v3.2.0` exige `psy/psysh ^0.12.19`. | **Atualizar** para `v3.2.0`. |
 | `uspdev/laravel-usp-theme` | `dev-master` | Fork sem tag; compatibilidade com Laravel 13 não declarada pelo upstream. | Referência determinística do fork congelado (`ETP-007`); **não declarar “corrigido”**. | Sem advisory no `composer audit --locked` atual. | **Congelar** o fork (risco `RRS-001`); sem substituição upstream nesta etapa. |
-| `uspdev/replicado` | `1.15.0` | Exige `illuminate/support ^5\|^6\|^7\|^8`. | `1.28.9` (major 1, aceita `illuminate/* ^8` a `^13`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `1.28.9`. |
-| `uspdev/senhaunica-socialite` | `4.3.3` | Depende de `laravel/socialite v5`, `socialiteproviders/manager v4.2.0` e `spatie/laravel-permission 4.4.3`, que bloqueiam Illuminate 13. | `4.5.13` (major 4) com transitivos `laravel/socialite 5.33.0`, `socialiteproviders/manager 4.10.0` e `spatie/laravel-permission 8.5.1` | Sem advisory direto; correção vem da resolução dos transitivos acima. | **Atualizar** `4.5.13` e resolver os transitivos compatíveis com Laravel 13. |
+| `uspdev/replicado` | `1.15.0` (pinada na `ETP-006`) | Exige `illuminate/support ^5\|^6\|^7\|^8`. | `1.28.9` (major 1, aceita `illuminate/* ^8` a `^13`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `1.28.9` em `ETP-011`; **pinada** em `1.15.0` nesta etapa. |
+| `uspdev/senhaunica-socialite` | `4.3.3` (pinada na `ETP-006`) | Depende de `laravel/socialite v5`, `socialiteproviders/manager v4.2.0` e `spatie/laravel-permission 4.4.3`, que bloqueiam Illuminate 13. | `4.5.13` (major 4) com transitivos `laravel/socialite 5.33.0`, `socialiteproviders/manager 4.10.0` e `spatie/laravel-permission 8.5.1` | Sem advisory direto; correção vem da resolução dos transitivos acima. | **Atualizar** `4.5.13` em `ETP-011`; **pinada** em `4.3.3` nesta etapa. |
 | `facade/ignition` | `2.17.6` | Exige `illuminate/support ^7.0\|^8.0`; sem major com Laravel 13; uso apenas em desenvolvimento. | **Remover**; se necessário, `spatie/laravel-ignition 2.13.0` (dev, compatível com Illuminate 13). | Sem advisory no `composer audit --locked` atual. | **Substituir/Remover** em `require-dev`; não manter pacote sem suporte a Laravel 13. |
 | `fakerphp/faker` | `v1.20.0` | Sem restrição de `illuminate/*`. | `v1.24.1` (major 1) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v1.24.1`. |
 | `laravel/sail` | `v1.16.3` | Exige `illuminate/* ^8.0\|^9.0`. | `v1.71.0` (major 1, exige `^12.0\|^13.0`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v1.71.0`. |
 | `mockery/mockery` | `1.5.1` | Sem restrição de `illuminate/*`. | `1.6.15` (major 1) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `1.6.15`. |
 | `nunomaduro/collision` | `v5.11.0` | Linha 5 depende de `symfony/console` 5; incompatível com Laravel 13. | `v8.9.6` (major 8, `symfony/console ^7.4\|^8.1`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v8.9.6`. |
 | `phpunit/phpunit` | `9.5.26` | Linha antiga de testes (PHPUnit 9); não é a linha usada pelo esqueleto Laravel 13. | `12.5.45` (major 12; esqueleto Laravel 13 usa `^12.5.12`) | CVE-2026-24765 corrigido em `9.6.33` na major 9; o alvo `12.5.45` já está corrigido. | **Atualizar** para a major 12. |
+
+## Pinagem e ownership das bibliotecas USP (`ETP-006`)
+
+A `ETP-006` fixou as duas bibliotecas institucionais em tags exatas via janela de um único release, mantendo `composer validate --strict` verde. O registro de owner, revisão trimestral e acompanhamento de advisories está em `docs/governance/bibliotecas-usp.md`.
+
+| Biblioteca | Tag pinada | Constraint | Commit no lock | Owner | Última revisão | Próxima revisão |
+|---|---|---|---|---|---|---|
+| `uspdev/replicado` | `1.15.0` | `>=1.15.0 <1.15.1` | `440312a8d28bdefe64be57e49fa5b6b37fa3ddb3` | Equipe de Desenvolvimento do Eventos IME | 2026-11-29 | 2027-02-28 |
+| `uspdev/senhaunica-socialite` | `4.3.3` | `>=4.3.3 <4.3.4` | `857a913d047c79406084af4efa21852d70efb84c` | Equipe de Desenvolvimento do Eventos IME | 2026-11-29 | 2027-02-28 |
+
+O tema `uspdev/laravel-usp-theme` permanece em `dev-master` como exceção transitória permitida nesta etapa; o congelamento determinístico é critério de `ETP-007`. As versões-alvo `1.28.9` e `4.5.13` continuam sendo o escopo de atualização de `ETP-011`.
 
 ### Baseline legível pelo gate
 
@@ -163,4 +174,4 @@ Esta seção é lida pelo gate `scripts/prod-check.sh`. Todo pacote listado pelo
 | `ETP-011` (Laravel 13 / PHP 8.5) | `composer why-not laravel/framework 13` vazio; `composer prohibits php 8.5` vazio; `composer audit --locked` sem advisory em dependência direta e sem pacote abandonado; `make test` e `make prod-check` verdes. | `composer why-not laravel/framework 13`, `composer prohibits php 8.5`, `composer audit --locked`, `composer validate --strict`, `make test`, `make prod-check`. |
 | `ETP-012` / `ETP-013` | Dependências diretas restantes na última patch da major compatível, sem `dev-master` não congelado e sem `--ignore-platform-reqs`. | `composer show`, `composer validate --strict`, `make prod-check`; atualização desta matriz. |
 
-Enquanto o critério de saída de um salto não estiver verde, o salto seguinte permanece bloqueado (`CTN-001`). Este documento não altera `composer.json`/`composer.lock`; as mudanças de árvore pertencem a `ETP-006`, `ETP-007`, `ETP-010` e `ETP-011`.
+Enquanto o critério de saída de um salto não estiver verde, o salto seguinte permanece bloqueado (`CTN-001`). A `ETP-006` já fixou `uspdev/replicado` e `uspdev/senhaunica-socialite` por tag; as demais mudanças de árvore pertencem a `ETP-007` (tema), `ETP-010` e `ETP-011`.
