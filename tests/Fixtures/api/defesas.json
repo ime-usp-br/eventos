@@ -1,0 +1,149 @@
+[
+    {
+        "nivel": "Mestrado",
+        "programa": "Matem\u00e1tica Aplicada",
+        "data": "10\/02\/2099",
+        "horario": "10:00",
+        "link": null,
+        "sigla": "MAP",
+        "aluno": {
+            "nome": "Bruno Dias",
+            "sexo": "M",
+            "orientadores": [
+                {
+                    "nome": "Daniel Rocha",
+                    "tipo": "Orientador",
+                    "sexo": "M"
+                }
+            ]
+        },
+        "trabalho": {
+            "titulo": "Disserta\u00e7\u00e3o de Bruno",
+            "resumo": "Resumo da disserta\u00e7\u00e3o de Bruno.",
+            "palavrasChave": "otimiza\u00e7\u00e3o, controle",
+            "title": "Bruno dissertation",
+            "abstract": "Bruno dissertation abstract.",
+            "keyWords": "optimization, control"
+        },
+        "banca": {
+            "membros": [
+                {
+                    "vinculo": "Titular",
+                    "nome": "Rafael Gomes",
+                    "sexo": "M",
+                    "staptp": 0,
+                    "instituicao": {
+                        "nome": "IME-USP",
+                        "sigla": "IME"
+                    }
+                }
+            ]
+        },
+        "local": {
+            "nome": "Sala 101"
+        }
+    },
+    {
+        "nivel": "Mestrado",
+        "programa": "Ci\u00eancia da Computa\u00e7\u00e3o",
+        "data": "20\/02\/2099",
+        "horario": "09:00",
+        "link": "https:\/\/example.test\/defesa\/carla",
+        "sigla": "MAC",
+        "aluno": {
+            "nome": "Carla Mota",
+            "sexo": "F",
+            "orientadores": [
+                {
+                    "nome": "Elisa Prado",
+                    "tipo": "Coorientador",
+                    "sexo": "F"
+                }
+            ]
+        },
+        "trabalho": {
+            "titulo": "Disserta\u00e7\u00e3o de Carla",
+            "resumo": "Resumo da disserta\u00e7\u00e3o de Carla.",
+            "palavrasChave": "compiladores, linguagens",
+            "title": "Carla dissertation",
+            "abstract": "Carla dissertation abstract.",
+            "keyWords": "compilers, languages"
+        },
+        "banca": {
+            "membros": [
+                {
+                    "vinculo": "Suplente",
+                    "nome": "Helena Costa",
+                    "sexo": "F",
+                    "staptp": 0,
+                    "instituicao": {
+                        "nome": "Unicamp",
+                        "sigla": "UNICAMP"
+                    }
+                }
+            ]
+        },
+        "local": {
+            "nome": "Audit\u00f3rio B"
+        }
+    },
+    {
+        "nivel": "Doutorado",
+        "programa": "Matem\u00e1tica",
+        "data": "20\/02\/2099",
+        "horario": "14:00",
+        "link": "https:\/\/example.test\/defesa\/ana",
+        "sigla": "MAT",
+        "aluno": {
+            "nome": "Ana Souza",
+            "sexo": "F",
+            "orientadores": [
+                {
+                    "nome": "Carlos Lima",
+                    "tipo": "Orientador",
+                    "sexo": "M"
+                },
+                {
+                    "nome": "Beatriz Nunes",
+                    "tipo": "Coorientador",
+                    "sexo": "F"
+                }
+            ]
+        },
+        "trabalho": {
+            "titulo": "Tese de Ana",
+            "resumo": "Resumo da tese de Ana.",
+            "palavrasChave": "\u00e1lgebra, topologia",
+            "title": "Ana thesis",
+            "abstract": "Ana thesis abstract.",
+            "keyWords": "algebra, topology"
+        },
+        "banca": {
+            "membros": [
+                {
+                    "vinculo": "Presidente",
+                    "nome": "Paulo Reis",
+                    "sexo": "M",
+                    "staptp": 0,
+                    "instituicao": {
+                        "nome": "IME-USP",
+                        "sigla": "IME"
+                    }
+                },
+                {
+                    "vinculo": "Titular",
+                    "nome": "Maria Alves",
+                    "sexo": "F",
+                    "staptp": 1,
+                    "instituicao": {
+                        "nome": "Unicamp",
+                        "sigla": "UNICAMP"
+                    }
+                }
+            ]
+        },
+        "local": {
+            "nome": "Audit\u00f3rio A"
+        }
+    }
+]

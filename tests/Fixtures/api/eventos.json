@@ -1,0 +1,69 @@
+[
+    {
+        "titulo": "Evento de Contrato A",
+        "dataInicial": "10\/03\/2099",
+        "dataFinal": null,
+        "horarioInicial": "09:00",
+        "horarioFinal": null,
+        "exigeInscricao": 1,
+        "gratuito": 1,
+        "emiteCertificado": 0,
+        "nomeOrganizador": "Organizador A",
+        "descricao": "Descri\u00e7\u00e3o do evento de contrato A.",
+        "googleAgendaId": null,
+        "googleEventoId": null,
+        "inscricaoPeloSistema": 1,
+        "dataInicioInscricoes": "01\/02\/2099",
+        "dataFimInscricoes": "28\/02\/2099",
+        "linkInscricao": "https:\/\/example.test\/inscricao\/a",
+        "local": {
+            "nome": "Audit\u00f3rio Principal"
+        },
+        "idioma": {
+            "nome": "Portugu\u00eas"
+        },
+        "modalidade": {
+            "nome": "Presencial"
+        },
+        "tipo": {
+            "nome": "Col\u00f3quio"
+        },
+        "anexos": [
+            {
+                "nome": "programa.pdf",
+                "link": "https:\/\/example.test\/programa.pdf"
+            }
+        ]
+    },
+    {
+        "titulo": "Evento de Contrato B",
+        "dataInicial": "01\/04\/2099",
+        "dataFinal": "03\/04\/2099",
+        "horarioInicial": "14:30",
+        "horarioFinal": "16:00",
+        "exigeInscricao": 0,
+        "gratuito": 0,
+        "emiteCertificado": 1,
+        "nomeOrganizador": "Organizador B",
+        "descricao": "Descri\u00e7\u00e3o do evento de contrato B.",
+        "googleAgendaId": null,
+        "googleEventoId": null,
+        "inscricaoPeloSistema": 0,
+        "dataInicioInscricoes": null,
+        "dataFimInscricoes": null,
+        "linkInscricao": null,
+        "local": {
+            "nome": "Audit\u00f3rio Principal"
+        },
+        "idioma": {
+            "nome": "Portugu\u00eas"
+        },
+        "modalidade": {
+            "nome": "Presencial"
+        },
+        "tipo": {
+            "nome": "Col\u00f3quio"
+        },
+        "anexos": []
+    }
+]
