@@ -5,6 +5,19 @@
   <div id="layout_conteudo">
     <div class="justify-content-center">
       <div class="col-12">
+        <div class="alert alert-light border" role="note" id="aviso-divulgacao-publica">
+          <p class="mb-1">
+            Este é um aviso de divulgação pública dos dados dos eventos: título, organizador, tipo, data, horário,
+            local, descrição, anexos e demais informações da programação acadêmica.
+          </p>
+          <p class="mb-0">
+            A base legal desta divulgação é o legítimo interesse na divulgação acadêmica (LGPD, art. 7º, IX),
+            limitado à finalidade de publicidade da programação, e a execução de políticas públicas de ensino e
+            pesquisa (art. 7º, III). O risco da exposição dos campos mantidos foi aceito em RRS-003. Mais detalhes
+            em <code>docs/privacy/divulgacao-publica.md</code>.
+          </p>
+        </div>
+
         @php
           $eventos = App\Models\Event::where("aprovado", true)->where(function($query){
               $query->whereNotNull("dataFinal")->where("dataFinal",">=", date("Y-m-d"))

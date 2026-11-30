@@ -21,6 +21,13 @@ class ApiController extends Controller
         return response($eventos->toJson(JSON_PRETTY_PRINT), 200);
     }
 
+    /**
+     * Divulgação pública de defesas (RGN-013 / CTN-013).
+     *
+     * O payload é o contrato congelado por ETP-003 e não pode ser ampliado sem
+     * base legal. O aviso e a base legal estão em docs/privacy/divulgacao-publica.md
+     * e o risco de exposição dos campos mantidos (incluindo sexo) em RRS-003.
+     */
     public function getAllDefenses()
     {
         $defesas = Defense::with(["aluno.orientadores", "trabalho", "banca.membros.instituicao", "local"])->whereHas("local")
