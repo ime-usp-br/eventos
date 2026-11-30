@@ -97,7 +97,7 @@
                         <label for="fullName">Nome Completo (Full Name):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="fullName" id="fullName" value={{ old("fullName") ?? '' }} @error('fullName') aria-invalid="true" aria-describedby="fullName-error" @enderror>
+                        <input class="custom-form-control" type="text" name="fullName" id="fullName" required maxlength="255" value="{{ old('fullName') ?? '' }}" @error('fullName') aria-invalid="true" aria-describedby="fullName-error" @enderror>
                         @error('fullName')
                             <span id="fullName-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -109,7 +109,7 @@
                         <label for="nickname">Apelido (Nickname):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="nickname" id="nickname" placeholder="Will be used on the badge" value={{ old("nickname") ?? '' }} @error('nickname') aria-invalid="true" aria-describedby="nickname-error" @enderror>
+                        <input class="custom-form-control" type="text" name="nickname" id="nickname" placeholder="Will be used on the badge" required maxlength="255" value="{{ old('nickname') ?? '' }}" @error('nickname') aria-invalid="true" aria-describedby="nickname-error" @enderror>
                         @error('nickname')
                             <span id="nickname-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -121,7 +121,7 @@
                         <label for="email">E-mail:</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="email" id="email" value={{ old("email") ?? '' }} @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
+                        <input class="custom-form-control" type="email" name="email" id="email" required maxlength="255" value="{{ old('email') ?? '' }}" @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
                         @error('email')
                             <span id="email-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -133,7 +133,7 @@
                         <label for="passport">Passport:</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="passport" id="passport" placeholder="Non-brazilians only" value={{ old("passport") ?? '' }} @error('passport') aria-invalid="true" aria-describedby="passport-error" @enderror>
+                        <input class="custom-form-control" type="text" name="passport" id="passport" placeholder="Non-brazilians only" maxlength="255" value="{{ old('passport') ?? '' }}" @error('passport') aria-invalid="true" aria-describedby="passport-error" @enderror>
                         @error('passport')
                             <span id="passport-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -145,7 +145,7 @@
                         <label for="rg">RG:</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="rg" id="rg" placeholder="Brazilians only" value={{ old("rg") ?? '' }} @error('rg') aria-invalid="true" aria-describedby="rg-error" @enderror>
+                        <input class="custom-form-control" type="text" name="rg" id="rg" placeholder="Brazilians only" maxlength="255" value="{{ old('rg') ?? '' }}" @error('rg') aria-invalid="true" aria-describedby="rg-error" @enderror>
                         @error('rg')
                             <span id="rg-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -157,7 +157,7 @@
                         <label for="phone">Telefone (Phone number):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="phone" id="phone" value={{ old("phone") ?? '' }} @error('phone') aria-invalid="true" aria-describedby="phone-error" @enderror>
+                        <input class="custom-form-control" type="text" name="phone" id="phone" required maxlength="255" value="{{ old('phone') ?? '' }}" @error('phone') aria-invalid="true" aria-describedby="phone-error" @enderror>
                         @error('phone')
                             <span id="phone-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -169,7 +169,7 @@
                         <label for="affiliation">Instituição (Affiliation):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="affiliation" id="affiliation" value={{ old("affiliation") ?? '' }} @error('affiliation') aria-invalid="true" aria-describedby="affiliation-error" @enderror>
+                        <input class="custom-form-control" type="text" name="affiliation" id="affiliation" required maxlength="255" value="{{ old('affiliation') ?? '' }}" @error('affiliation') aria-invalid="true" aria-describedby="affiliation-error" @enderror>
                         @error('affiliation')
                             <span id="affiliation-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -181,7 +181,7 @@
                         <label for="position">Vínculo (Position):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <select class="custom-form-control" name="position" id="position" style="max-width:200px;" @error('position') aria-invalid="true" aria-describedby="position-error" @enderror>
+                        <select class="custom-form-control" name="position" id="position" required style="max-width:200px;" @error('position') aria-invalid="true" aria-describedby="position-error" @enderror>
                             <option value=""></option>
                             <option value="Professor" {{ "Professor"==old('position') ? "selected" : "" }}>Professor</option>
                             <option value="Graduate student" {{ "Graduate student"==old('position') ? "selected" : "" }}>Graduate student</option>
@@ -199,7 +199,7 @@
                         <label for="department">Departamento (Department):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="department" id="department" value={{ old("department") ?? '' }} @error('department') aria-invalid="true" aria-describedby="department-error" @enderror>
+                        <input class="custom-form-control" type="text" name="department" id="department" required maxlength="255" value="{{ old('department') ?? '' }}" @error('department') aria-invalid="true" aria-describedby="department-error" @enderror>
                         @error('department')
                             <span id="department-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -211,7 +211,7 @@
                         <label for="cep">CEP (Postal Code):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="cep" id="cep" value={{ old("cep") ?? '' }} @error('cep') aria-invalid="true" aria-describedby="cep-error" @enderror>
+                        <input class="custom-form-control" type="text" name="cep" id="cep" required maxlength="255" value="{{ old('cep') ?? '' }}" @error('cep') aria-invalid="true" aria-describedby="cep-error" @enderror>
                         @error('cep')
                             <span id="cep-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -223,7 +223,7 @@
                         <label for="address">Endereço (Address):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="address" id="address" value={{ old("address") ?? '' }} @error('address') aria-invalid="true" aria-describedby="address-error" @enderror>
+                        <input class="custom-form-control" type="text" name="address" id="address" required maxlength="255" value="{{ old('address') ?? '' }}" @error('address') aria-invalid="true" aria-describedby="address-error" @enderror>
                         @error('address')
                             <span id="address-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -235,7 +235,7 @@
                         <label for="city">Cidade (City):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="city" id="city" value={{ old("city") ?? '' }} @error('city') aria-invalid="true" aria-describedby="city-error" @enderror>
+                        <input class="custom-form-control" type="text" name="city" id="city" required maxlength="255" value="{{ old('city') ?? '' }}" @error('city') aria-invalid="true" aria-describedby="city-error" @enderror>
                         @error('city')
                             <span id="city-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -247,7 +247,7 @@
                         <label for="state">Estado (State):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="state" id="state" value={{ old("state") ?? '' }} @error('state') aria-invalid="true" aria-describedby="state-error" @enderror>
+                        <input class="custom-form-control" type="text" name="state" id="state" required maxlength="255" value="{{ old('state') ?? '' }}" @error('state') aria-invalid="true" aria-describedby="state-error" @enderror>
                         @error('state')
                             <span id="state-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
@@ -259,7 +259,7 @@
                         <label for="country">País (Country):</label>
                     </div>
                     <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="country" id="country" value={{ old("country") ?? '' }} @error('country') aria-invalid="true" aria-describedby="country-error" @enderror>
+                        <input class="custom-form-control" type="text" name="country" id="country" required maxlength="255" value="{{ old('country') ?? '' }}" @error('country') aria-invalid="true" aria-describedby="country-error" @enderror>
                         @error('country')
                             <span id="country-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
