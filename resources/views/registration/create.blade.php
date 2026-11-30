@@ -81,10 +81,16 @@
 
             <h1 class='text-center my-5'>Ficha de Inscriçao</h1>
 
+            @php
+                $privacy = trans('privacy.registration', [], 'pt_BR');
+                $privacyVersion = \App\Models\Registration::privacyNoticeVersion();
+            @endphp
+
             <form method="POST" enctype="multipart/form-data" id="inscricaoForm"
                 action="{{ route('registration.store', $evento->slug) }}"
             >
                 @csrf
+                <input type="hidden" name="consent_version" value="{{ $privacyVersion }}">
 
                 <div class="row custom-form-group d-flex align-items-center">
                     <div class="col-12 col-md-auto text-md-right">
@@ -219,6 +225,24 @@
                 </div>
 
 
+                <div class="custom-form-group border rounded p-3 my-4" id="privacy-notice">
+                    <h5>{{ $privacy['title'] }}</h5>
+                    <p class="mb-2">{{ $privacy['intro'] }}</p>
+                    <p class="mb-2"><strong>{{ $privacy['purpose_label'] }}:</strong> {{ $privacy['purpose'] }}</p>
+                    <p class="mb-2"><strong>{{ $privacy['legal_basis_label'] }}:</strong> {{ $privacy['legal_basis'] }}</p>
+                    <p class="mb-2"><strong>{{ $privacy['retention_label'] }}:</strong> {{ $privacy['retention'] }}</p>
+                    <p class="mb-3"><strong>{{ $privacy['rights_label'] }}:</strong> {{ $privacy['rights'] }}</p>
+
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="privacy_consent" id="privacy_consent"
+                            value="1" {{ old('privacy_consent') ? 'checked' : '' }}>
+                        <label class="form-check-label" for="privacy_consent">
+                            {{ $privacy['consent_label'] }}
+                        </label>
+                    </div>
+                    <small class="text-muted">{{ $privacy['version_label'] }}: {{ $privacyVersion }}</small>
+                </div>
+
                 <div class="row custom-form-group justify-content-center mt-5">
                     <button id="btn-submit" type="submit" class="btn btn-outline-dark">
                         Enviar Inscrição
@@ -302,6 +326,9 @@ $(document).ready(function() {
       },
       country: {
         required: true
+      },
+      privacy_consent: {
+        required: true
       }
     },
     messages: {
@@ -348,6 +375,9 @@ $(document).ready(function() {
       },
       country: {
         required: "Por favor, informe o país"
+      },
+      privacy_consent: {
+        required: "É necessário aceitar o aviso de privacidade para concluir a inscrição"
       }
     },
     errorPlacement: function(error, element) {

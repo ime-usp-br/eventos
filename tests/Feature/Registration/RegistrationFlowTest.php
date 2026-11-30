@@ -40,6 +40,8 @@ class RegistrationFlowTest extends TestCase
             'city' => 'São Paulo',
             'state' => 'SP',
             'country' => 'Brasil',
+            'privacy_consent' => '1',
+            'consent_version' => Registration::privacyNoticeVersion(),
         ];
     }
 

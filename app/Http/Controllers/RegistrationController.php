@@ -72,6 +72,9 @@ class RegistrationController extends Controller
 
         $validated = $request->validated();
         $validated["eventoID"] = $evento->id;
+        $validated["consent_version"] = Registration::privacyNoticeVersion();
+        $validated["consent_at"] = now();
+        unset($validated["privacy_consent"]);
 
         Registration::create($validated);
 
