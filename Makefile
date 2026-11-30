@@ -19,7 +19,7 @@ COMPOSE_PROJECT_NAME ?= eventos-local
 TEST_PROJECT_NAME ?= eventos-test
 WEB_PORT ?= 80
 
-.PHONY: help up down migrate seed test logs ps health config prod-check deps-baseline shell db-check backup-db restore-db
+.PHONY: help up down migrate seed test logs ps health config prod-check deps-baseline shell db-check backup-db restore-db backup-storage restore-storage
 
 .DEFAULT_GOAL := help
 
@@ -42,8 +42,11 @@ help:
 		'  db-check      valida conexão com o banco externo' \
 		'  backup-db     executa scripts/backup-db.sh no host' \
 		'  restore-db    executa scripts/restore-db.sh (FILE=...)' \
+		'  backup-storage executa scripts/backup-storage.sh no host' \
+		'  restore-storage executa scripts/restore-storage.sh (FILE=... DEST=...)' \
 		'' \
-		'Exemplo: make restore-db FILE=backups/eventos-dev-eventos_dev-20260101-120000.sql.gz'
+		'Exemplo: make restore-db FILE=backups/eventos-dev-eventos_dev-20260101-120000.sql.gz' \
+		'Exemplo: make restore-storage FILE=backups/eventos-dev-storage-20260101-120000.tar.gz DEST=/tmp/eventos-restore'
 
 up:
 	$(COMPOSE) -p $(COMPOSE_PROJECT_NAME) -f $(COMPOSE_FILE) up -d --build
@@ -113,4 +116,16 @@ restore-db:
 		sh scripts/restore-db.sh --confirm-prod "$(FILE)"; \
 	else \
 		sh scripts/restore-db.sh "$(FILE)"; \
+	fi
+
+backup-storage:
+	sh scripts/backup-storage.sh
+
+restore-storage:
+	@[ -n "$(FILE)" ] || { printf 'uso: make restore-storage FILE=backups/arquivo.tar.gz DEST=/tmp/destino\n' >&2; exit 1; }
+	@[ -n "$(DEST)" ] || { printf 'uso: make restore-storage FILE=backups/arquivo.tar.gz DEST=/tmp/destino\n' >&2; exit 1; }
+	@if [ "$(FORCE)" = "1" ]; then \
+		sh scripts/restore-storage.sh --force "$(FILE)" "$(DEST)"; \
+	else \
+		sh scripts/restore-storage.sh "$(FILE)" "$(DEST)"; \
 	fi

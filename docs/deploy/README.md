@@ -183,6 +183,7 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `CONTAINER_ROLE` | — | `web`/`worker`/`scheduler` | idem | idem | não | Definido pelo compose; **não** configure no Portainer. |
 | `BACKUP_DIR` | não | `backups` | `backups` | `backups` | não | No container, use `/var/www/storage/backups`. |
 | `BACKUP_RETENTION_DAYS` | não | `7` | `7` | `7` | não | Retenção dos backups do projeto. |
+| `STORAGE_PATH` | não | vazio | vazio | vazio | não | Origem do backup de storage; se vazio, usa `APP_STORAGE`. |
 
 ---
 
@@ -373,11 +374,15 @@ healthcheck do Compose usa `/` para exercitar o Laravel de verdade.
 
 - `scripts/backup-db.sh`
 - `scripts/restore-db.sh`
+- `scripts/backup-storage.sh`
+- `scripts/restore-storage.sh`
 
-Eles leem `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`/`DB_NAME`,
-`DB_USERNAME`/`DB_USER`, `DB_PASSWORD`/`DB_PASS` ou `DATABASE_URL`. Não há
-segredo hardcoded e a senha vai por `MYSQL_PWD`/`PGPASSWORD`, não por argumento
-de linha de comando.
+Os scripts de banco leem `DB_CONNECTION`, `DB_HOST`, `DB_PORT`,
+`DB_DATABASE`/`DB_NAME`, `DB_USERNAME`/`DB_USER`, `DB_PASSWORD`/`DB_PASS` ou
+`DATABASE_URL`. Não há segredo hardcoded e a senha vai por
+`MYSQL_PWD`/`PGPASSWORD`, não por argumento de linha de comando. Os scripts de
+storage leem `STORAGE_PATH`/`APP_STORAGE`, `BACKUP_DIR` e
+`BACKUP_RETENTION_DAYS`.
 
 ### 10.2 Backup
 
@@ -401,7 +406,8 @@ Características:
 - compacta com gzip e valida o arquivo;
 - gera checksum SHA-256;
 - aplica retenção por `BACKUP_RETENTION_DAYS` (padrão `7`);
-- não imprime senha nem connection string completa.
+- não imprime senha nem connection string completa;
+- o cutover exige também o backup de storage (seção 10.5).
 
 ### 10.3 Restore
 
@@ -427,13 +433,72 @@ make restore-db \
 
 ### 10.4 Retenção, RPO e RTO
 
-- Retenção do projeto: `BACKUP_RETENTION_DAYS` (padrão `7`).
+- Retenção do projeto (banco e storage): `BACKUP_RETENTION_DAYS` (padrão `7`).
 - RPO/RTO propostos: RPO de até 24h e RTO de até 4h, **a confirmar com a
   infraestrutura**. O backup do projeto **complementa** o backup central da
   infra; não o substitui.
 - Teste de restore: trimestralmente, em ambiente de teste/homologação, com um
   backup recente, seguido de smoke test e validação de contagens. Registre data,
   arquivo, checksum e responsável.
+
+### 10.5 Backup de storage
+
+O storage (`APP_STORAGE`, dentro do volume `storage-data`) guarda anexos, mídia
+e `client_secret.json`. Ele precisa de backup próprio, independente do banco.
+
+```bash
+make backup-storage
+# ou, no container:
+docker compose -p eventos-dev exec -T \
+  -e BACKUP_DIR=/var/www/storage/backups app sh scripts/backup-storage.sh
+```
+
+Formato do arquivo:
+
+```
+<projeto>-<env>-storage-YYYYmmdd-HHMMSS.tar.gz
+<projeto>-<env>-storage-YYYYmmdd-HHMMSS.tar.gz.sha256
+```
+
+Características:
+
+- origem em `STORAGE_PATH` ou, se vazio, `APP_STORAGE` (padrão
+  `/var/www/storage/app`);
+- compacta com gzip e valida o arquivo tar antes de publicá-lo;
+- gera checksum SHA-256;
+- aplica retenção por `BACKUP_RETENTION_DAYS`;
+- exclui `BACKUP_DIR` quando ele estiver dentro da origem, evitando recursão;
+- não imprime segredo nem conteúdo de `client_secret.json`.
+
+### 10.6 Restore de storage (ensaio e rollback)
+
+O restore é sempre para um destino explícito, o que permite ensaiar sem tocar
+no storage em uso:
+
+```bash
+make restore-storage \
+  FILE=backups/eventos-dev-storage-20260101-120000.tar.gz \
+  DEST=/tmp/eventos-restore
+```
+
+O script:
+
+- valida existência, extensão (`.tar.gz`/`.tgz`) e checksum quando disponível;
+- recusa destino não vazio ou igual ao storage em uso sem `--force`
+  (`make restore-storage FORCE=1 ...`);
+- preserva o arquivo de backup após o restore;
+- não restaura diretamente em produção nesta etapa.
+
+Ensaio registrado (`CTN-004`):
+
+- Data: `2026-11-29`.
+- Comando de backup: `APP_STORAGE=/tmp/eventos-storage-test sh scripts/backup-storage.sh`.
+- Arquivo: `backups/eventos-unknown-storage-20261129-235249.tar.gz`.
+- Checksum SHA-256: `d8170451f1d0176766d6331ef9fbc694e8549cbcc4c62a2f38f0243bd6662318`.
+- Comando de restore: `sh scripts/restore-storage.sh backups/eventos-unknown-storage-20261129-235249.tar.gz /tmp/eventos-restore`.
+- Resultado: backup e restore com exit `0`; conteúdo restaurado idêntico à
+  origem (`diff -r` exit `0`).
+- Responsável: implementador `ETP-014`.
 
 ---
 

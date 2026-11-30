@@ -185,3 +185,4 @@ apply_retention
 SIZE="$(wc -c < "${TARGET}" | tr -d ' ')"
 printf '[backup-db] OK: %s (%s bytes)\n' "${TARGET}" "${SIZE}"
 printf '[backup-db] checksum: %s.sha256\n' "${TARGET}"
+printf '[backup-db] lembrete: o cutover exige também backup de storage (make backup-storage).\n'
