@@ -89,7 +89,7 @@
                 <div class="row custom-form-group justify-content-md-center">
                     <div class="col col-md-4"></div>
                     <div class="col-md-6">
-                        <button class="btn btn-outline-primary" type="submit">Logar</button>
+                        <button class="btn btn-outline-primary" type="submit" data-submit-guard>Logar</button>
                     </div>
                 </div>
             </form>

@@ -55,4 +55,56 @@ $(function(){
       $('body').removeClass('modal-open');
       $('.modal-backdrop').remove(); 
     });
+
+    var destructiveModal = document.getElementById('destructiveConfirmationModal');
+    var destructiveFormId = null;
+    var destructiveOpener = null;
+
+    $(document).on('click', '[data-destructive-confirm]', function(e) {
+      e.preventDefault();
+      destructiveOpener = this;
+      destructiveFormId = this.getAttribute('data-destructive-form');
+
+      var kind = this.getAttribute('data-destructive-kind');
+      var invalidateDescription = document.getElementById('destructiveConfirmationInvalidate');
+      var destroyDescription = document.getElementById('destructiveConfirmationDestroy');
+
+      if (invalidateDescription && destroyDescription) {
+        invalidateDescription.hidden = kind !== 'invalidate';
+        destroyDescription.hidden = kind !== 'destroy';
+      }
+
+      if (destructiveModal) {
+        $(destructiveModal).modal('show');
+      }
+    });
+
+    $('#destructiveConfirmationConfirm').on('click', function() {
+      var form = destructiveFormId ? document.getElementById(destructiveFormId) : null;
+
+      if (!form) {
+        return;
+      }
+
+      if (destructiveModal) {
+        $(destructiveModal).modal('hide');
+      }
+
+      if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit();
+      } else {
+        form.submit();
+      }
+    });
+
+    if (destructiveModal) {
+      $(destructiveModal).on('hidden.bs.modal', function() {
+        if (destructiveOpener && typeof destructiveOpener.focus === 'function') {
+          destructiveOpener.focus();
+        }
+
+        destructiveOpener = null;
+        destructiveFormId = null;
+      });
+    }
 });

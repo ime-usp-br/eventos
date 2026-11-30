@@ -76,7 +76,7 @@
 
 <div class="row custom-form-group justify-content-center">
     <div class="col-sm-6 text-center text-sm-right my-1">
-        <button type="submit" class="btn btn-outline-dark">
+        <button type="submit" class="btn btn-outline-dark" data-submit-guard>
             {{ $buttonText }}
         </button>
     </div>

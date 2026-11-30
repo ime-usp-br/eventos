@@ -54,6 +54,27 @@ Fonte: `docs/auditoria/consolidado/execucao/ETP-028-volta-1-testes.log`.
 
 Arquivo de teste: `tests/Feature/Accessibility/FormA11yTest.php` (6 casos).
 
+### 1.3 ETP-030 — trava de duplo envio e confirmação destrutiva
+
+Fonte: `docs/auditoria/consolidado/execucao/ETP-030-volta-2-testes.log`.
+
+As asserções da volta 2 são ancoradas no **botão real** (não no seletor do
+script global do layout), de modo que remover o atributo de qualquer botão
+alvo deixa o teste vermelho (`FIS-001`).
+
+| Item | Verificação | Resultado |
+| --- | --- | --- |
+| Formulários de evento/defesa/usuário com marcador de trava no botão | `SubmitGuardTest::test_event_and_defense_forms_mark_submit_guard`, `test_user_forms_mark_submit_guard` (`assertSee('type="submit" class="btn btn-outline-dark" data-submit-guard')`) | PASS |
+| "Logar como" com marcador de trava no botão | `SubmitGuardTest::test_user_forms_mark_submit_guard` (`assertSee('type="submit" data-submit-guard>Logar')`) | PASS |
+| Gatilhos destrutivos com marcador e formulário alvo específicos | `data-destructive-form="events-invalidate-form-"` e `data-destructive-form="events-destroy-form-"` | PASS |
+| Botões Sim/Não do e-mail de validação com marcador no botão | `data-submit-guard aria-label="Confirmar validação e enviar e-mail` e `... sem enviar e-mail` | PASS |
+| Script global de `submit` no layout (estado in-flight) | `SubmitGuardTest::test_layout_defines_global_submit_in_flight_guard` (`assertSee('data-submitting')`, `aria-disabled`) | PASS |
+| Validação client-side não é congelada pela trava (`FIS-002`) | listener global ignora `event.defaultPrevented` antes de marcar `data-submitting`/desabilitar botões; `assertSee('event.defaultPrevented')` | PASS |
+| Confirmação destrutiva acessível com efeitos | `SubmitGuardTest::test_destructive_event_actions_use_accessible_confirmation_with_effects` (`role="dialog"`, `aria-modal="true"`, `aria-describedby`) | PASS |
+| Texto informa desaprovação, agenda Google descontinuada e anexos | asserções de "desaprova o evento", "agenda Google", "descontinuada", "preservados" e "remove todos os anexos" | PASS |
+| Sem `confirm()` nativo na listagem de eventos | `assertDontSee('onclick="return confirm')` | PASS |
+| Suíte completa | `make test` → exit 0 | PASS |
+
 ## 2. Checklist manual por teclado (roteiro)
 
 Executar em navegador atual (Chrome/Firefox) sem mouse. Marcar `[x]` somente
@@ -86,6 +107,14 @@ após execução real.
       abre/fecha os detalhes e `aria-expanded` alterna entre `false`/`true`.
 - [ ] **Ações destrutivas:** editar/excluir de eventos, defesas e usuários são
       anunciados com nome acessível e acionáveis por `Enter`/`Espaço`.
+- [ ] **Duplo clique:** no cadastro/edição de evento, defesa e usuário, dois
+      cliques rápidos no botão de envio disparam uma única requisição; o botão
+      fica `disabled`/`aria-disabled` enquanto o envio está em andamento.
+- [ ] **Confirmação destrutiva — teclado:** `Tab` até "Invalidar Evento" e
+      "Excluir", acionar por `Enter`/`Espaço` abre o diálogo acessível com
+      título e descrição dos efeitos (desaprovação, agenda Google descontinuada,
+      preservação/remoção de anexos). `Esc`/Cancelar fecha sem enviar; Confirmar
+      envia uma única vez.
 - [ ] **Tabela de usuários:** cabeçalhos com `scope` são anunciados e a ação de
       edição é acionável por teclado.
 

@@ -19,13 +19,43 @@
     <script type="text/javascript">
       let baseURL = "{{ env('APP_URL') }}";
     </script>
-    <script type="text/javascript" src="{{ asset('js/app.js').'?version=1' }}"></script>
+    <script type="text/javascript" src="{{ asset('js/app.js').'?version=2' }}"></script>
     <script src="https://cdn.tiny.cloud/1/fluxyozlgidop2o9xx3484rluezjjiwtcodjylbuwavcfnjg/tinymce/6/tinymce.min.js" referrerpolicy="origin"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.18.1/moment.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-material-datetimepicker/2.7.1/js/bootstrap-material-datetimepicker.min.js" integrity="sha512-LRkOtikKE2LFHPWiWh0/bfFynswxRwCZ5O7PkXTVFPcprw376xfOemiEHEOmCCmiwS6eLFUh2fb+Gqxc0waTSg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
     <script>
         $( "#menulateral" ).menu();
+    </script>
+
+    {{-- Trava global de duplo envio (CTN-018/RGN-018). --}}
+    <script>
+        (function () {
+            document.addEventListener('submit', function (event) {
+                var form = event.target;
+
+                if (!(form instanceof HTMLFormElement)) {
+                    return;
+                }
+
+                if (event.defaultPrevented) {
+                    return;
+                }
+
+                if (form.getAttribute('data-submitting') === 'true') {
+                    event.preventDefault();
+                    return;
+                }
+
+                form.setAttribute('data-submitting', 'true');
+
+                var buttons = form.querySelectorAll('button[type="submit"], input[type="submit"], button[data-submit-guard]');
+                Array.prototype.forEach.call(buttons, function (button) {
+                    button.disabled = true;
+                    button.setAttribute('aria-disabled', 'true');
+                });
+            }, false);
+        })();
     </script>
 @endsection
 
