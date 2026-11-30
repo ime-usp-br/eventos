@@ -343,7 +343,8 @@ Aba SSL:
 
 - Emitir/renovar certificado TLS (Let's Encrypt ou institucional).
 - Forçar HTTPS.
-- Habilitar HSTS quando o domínio estiver estável.
+- Manter HSTS: o `web` já emite `Strict-Transport-Security`; no NPM, não
+  remova o cabeçalho e evite duplicá-lo (ver §6.1).
 - Ajustar `client_max_body_size` no NPM para pelo menos `25M` (o nginx da
   aplicação também usa `25M`; uploads de anexos têm limite de 10 MB).
 - Ajustar timeouts de leitura para pelo menos `300s`, se necessário.
@@ -356,6 +357,123 @@ fora da rede Docker da aplicação.
 
 Nunca aponte o Proxy Host para nome de container instável. Use o alias estável
 `eventos-<env>-web`.
+
+### 6.1 Cabeçalhos de segurança (`ETP-033`)
+
+O serviço `web` emite, em toda resposta (inclusive 4xx/5xx), os cabeçalhos
+exigidos por `DOS-037`/`RGN-024`/`CTN-024`. A fonte é
+[`docker/nginx/default.conf.template`](../../docker/nginx/default.conf.template):
+
+| Cabeçalho | Valor emitido |
+|---|---|
+| `Content-Security-Policy` | Política abaixo, com `frame-ancestors 'self'` |
+| `Strict-Transport-Security` | `max-age=31536000` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `X-Frame-Options` | `SAMEORIGIN` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
+
+```text
+default-src 'self';
+base-uri 'self';
+object-src 'none';
+frame-ancestors 'self';
+form-action 'self';
+script-src 'self' 'unsafe-inline'
+  https://cdnjs.cloudflare.com https://cdn.jsdelivr.net
+  https://cdn.datatables.net https://cdn.tiny.cloud https://*.tiny.cloud;
+style-src 'self' 'unsafe-inline'
+  https://cdnjs.cloudflare.com https://cdn.jsdelivr.net
+  https://cdn.datatables.net https://cdn.tiny.cloud https://*.tiny.cloud
+  https://fonts.googleapis.com;
+img-src 'self' data: blob: https:;
+font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com;
+connect-src 'self' https://cdn.tiny.cloud https://*.tiny.cloud;
+frame-src 'self' blob: https://cdn.tiny.cloud https://*.tiny.cloud;
+worker-src 'self' blob:;
+media-src 'self';
+manifest-src 'self'
+```
+
+A política libera apenas os CDNs usados pelo layout e pelo tema congelado:
+`cdnjs.cloudflare.com` (jQuery, jQuery UI, FontAwesome, Select2, DataTables,
+moment, validação, datetimepicker e inputmask), `cdn.jsdelivr.net` (Bootstrap 4),
+`cdn.datatables.net`, `cdn.tiny.cloud`/`*.tiny.cloud` (TinyMCE 6) e
+`fonts.googleapis.com`/`fonts.gstatic.com` (Google Fonts). `'unsafe-inline'`
+em `script-src`/`style-src` é necessário porque o tema congelado usa `<style>`
+e `onclick` inline e o layout possui scripts inline; as origens de rede seguem
+restritas.
+
+`scripts/check-headers.sh` **não** usa uma lista fixa de CDNs: ele deriva as
+origens externas de `resources/views` (atributos `src` de `<script>` e
+`rel="stylesheet"`/`rel="preconnect"` de `<link>`) e falha se qualquer uma
+delas não estiver coberta pela CSP devolvida pelo proxy. Assim, uma view nova
+que referencie um host ausente da política quebra o `make headers-check` em
+vez de passar silenciosamente. O diretório pode ser sobrescrito com
+`HEADERS_CHECK_VIEWS_DIR`.
+
+No NPM:
+
+- mantenha TLS e “Forçar HTTPS” habilitados; o `web` já emite HSTS;
+- não remova nem substitua `Content-Security-Policy`, HSTS ou os demais
+  cabeçalhos ao encaminhar para `eventos-<env>-web`;
+- se o NPM também injetar cabeçalhos, garanta um único valor final coerente
+  (o esperado é o do `web`);
+- valide pelo domínio público: `make headers-check
+  HEADERS_CHECK_URL=https://homolog.<dominio>/`.
+
+HSTS é emitido também em HTTP; navegadores ignoram HSTS fora de TLS, portanto
+o efeito real depende do NPM terminar TLS. Domínios ainda não estáveis não
+devem ter HSTS removido sem exceção registrada; o valor atual é o padrão do
+proxy e pode ser revisto em `docker/nginx/default.conf.template` com registro
+formal.
+
+### 6.2 Registro de validação da `ETP-033` — estado (b) parcial fail-closed
+
+- **Data:** `2026-11-30`.
+- **Responsável:** Agente Implementador `ETP-033`.
+- **Ambiente da validação local:** host local, imagem real do proxy construída
+  de `docker/nginx/Dockerfile` (`eventos-web:etp033-c2`). A resposta de `/` foi
+  `502` porque não havia php-fpm à frente; os cabeçalhos de segurança são
+  emitidos pelo proxy em qualquer status. `GET /health` responderia `200` com
+  os mesmos cabeçalhos.
+- **Comandos executados:** `sh -n scripts/check-headers.sh` (exit `0`),
+  `docker build -f docker/nginx/Dockerfile -t eventos-web:etp033-c2 .`
+  (exit `0`) e
+  `make headers-check HEADERS_CHECK_URL=http://127.0.0.1:18080/` (exit `0`).
+- **Saída local (resumo real):**
+
+  ```text
+  [headers-check] URL: http://127.0.0.1:18080/
+  [headers-check] status: HTTP/1.1 502 Bad Gateway
+  [headers-check] PASS: CSP presente e compatível com os origins externos das views.
+  [headers-check] PASS: HSTS com max-age positivo.
+  [headers-check] PASS: X-Content-Type-Options: nosniff.
+  [headers-check] PASS: Referrer-Policy definida (strict-origin-when-cross-origin).
+  [headers-check] PASS: X-Frame-Options definido (SAMEORIGIN).
+  [headers-check] OK: cabeçalhos de segurança do proxy validados em http://127.0.0.1:18080/
+  ```
+
+- **Reconciliação de origins (FIS-001):** a view pública
+  `resources/views/registration/create.blade.php` carregava o inputmask de
+  `https://rawgithub.com`, origin ausente da CSP. O carregamento passou a usar
+  `https://cdnjs.cloudflare.com/ajax/libs/jquery.inputmask/5.0.8/jquery.inputmask.min.js`,
+  já coberto por `script-src`. O teste deixou de validar uma lista fixa: deriva
+  as origens de `resources/views` e falha se a CSP não as cobrir. A contraprova
+  com uma view apontando para `https://evil.example` retornou exit `1` com
+  `FAIL: CSP não permite a origin https://evil.example referenciada nas views.`
+- **NPM:** **não validado**. **Pendência NPM:** endpoint ausente — o domínio
+  público e o Proxy Host de homologação não foram fornecidos pela
+  infraestrutura e não existem neste repositório. **Data:** `2026-11-30`.
+  **Responsável:** Agente Implementador `ETP-033`. **Próxima ação:** a
+  infraestrutura deve fornecer a URL do NPM em homologação; em seguida,
+  executar `make headers-check HEADERS_CHECK_URL=https://homolog.<dominio>/`
+  (com `HEADERS_CHECK_INSECURE=1` apenas se o certificado ainda não for
+  confiável) e substituir este registro pelo estado (a) com a saída real.
+- **Fechamento:** a etapa fecha em **estado (b) parcial fail-closed**: a
+  validação local está completa, mas a política **não** é declarada homologada
+  no NPM até a execução acima. O `ETP-034` deve aceitar este estado somente
+  com esta pendência rastreada.
 
 ---
 
@@ -952,7 +1070,12 @@ apenas nele, siga o procedimento de migração descrito no README do legado.
 docker compose --env-file .env.example config
 docker compose -f docker-compose.test.yml config
 make prod-check
+make headers-check
 ```
+
+`make headers-check` valida os cabeçalhos de segurança do proxy local por
+dentro da rede do Compose. Para validar o NPM, informe a URL pública:
+`make headers-check HEADERS_CHECK_URL=https://homolog.<dominio>/`.
 
 ### 16.1 O que `make prod-check` valida
 

@@ -19,7 +19,7 @@ COMPOSE_PROJECT_NAME ?= eventos-local
 TEST_PROJECT_NAME ?= eventos-test
 WEB_PORT ?= 80
 
-.PHONY: help up down migrate seed test logs ps health config prod-check deps-baseline shell db-check backup-db restore-db backup-storage restore-storage
+.PHONY: help up down migrate seed test logs ps health headers-check config prod-check deps-baseline shell db-check backup-db restore-db backup-storage restore-storage
 
 .DEFAULT_GOAL := help
 
@@ -35,6 +35,7 @@ help:
 		'  logs          acompanha logs (SERVICE=app opcional)' \
 		'  ps            status dos serviços' \
 		'  health        valida o healthcheck HTTP' \
+		'  headers-check valida CSP/HSTS e demais cabeçalhos do proxy (ETP-033)' \
 		'  config        valida docker compose config (deploy e test)' \
 		'  prod-check    valida o contrato de deploy no repositório' \
 		'  deps-baseline registra a evidência de dependências do upgrade' \
@@ -82,6 +83,20 @@ health:
 	$(COMPOSE) -p $(COMPOSE_PROJECT_NAME) -f $(COMPOSE_FILE) exec -T \
 		-e HEALTHCHECK_URL="http://web:$${WEB_PORT:-$(WEB_PORT)}/" \
 		app sh scripts/healthcheck.sh
+
+headers-check:
+	@url="$${HEADERS_CHECK_URL:-$(HEADERS_CHECK_URL)}"; \
+	if [ -n "$$url" ]; then \
+		HEADERS_CHECK_URL="$$url" \
+		HEADERS_CHECK_INSECURE="$${HEADERS_CHECK_INSECURE:-0}" \
+		sh scripts/check-headers.sh; \
+	else \
+		$(COMPOSE) -p $(COMPOSE_PROJECT_NAME) -f $(COMPOSE_FILE) exec -T \
+			-e HEADERS_CHECK_URL="http://web:$${WEB_PORT:-$(WEB_PORT)}/" \
+			-e HEADERS_CHECK_INSECURE="$${HEADERS_CHECK_INSECURE:-0}" \
+			-e HEADERS_CHECK_VIEWS_DIR="/var/www/resources/views" \
+			app sh scripts/check-headers.sh; \
+	fi
 
 config:
 	$(COMPOSE) -p $(COMPOSE_PROJECT_NAME) -f $(COMPOSE_FILE) config -q

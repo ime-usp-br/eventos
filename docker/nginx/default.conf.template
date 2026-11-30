@@ -16,10 +16,35 @@ server {
     charset utf-8;
     client_max_body_size 25M;
 
+    # =========================================================================
+    # Cabeçalhos de segurança (DOS-037/RGN-024/CTN-024)
+    # =========================================================================
+    # Emitidos pelo próprio proxy para toda resposta, inclusive erros (always).
+    # A CSP libera apenas os hosts usados pelo layout e pelo tema congelado:
+    #   - cdnjs.cloudflare.com  (jQuery, jQuery UI, FontAwesome, Select2,
+    #                            DataTables, moment, validação, datetimepicker,
+    #                            inputmask)
+    #   - cdn.jsdelivr.net      (Bootstrap 4 do tema)
+    #   - cdn.datatables.net    (DataTables)
+    #   - cdn.tiny.cloud        (TinyMCE 6 e subdomínios *.tiny.cloud)
+    #   - fonts.googleapis.com  (folhas de estilo do Google Fonts)
+    #   - fonts.gstatic.com     (arquivos de fonte)
+    # 'unsafe-inline' é necessário porque o tema congelado usa <style> e
+    # onclick inline; o layout também tem scripts inline. A política continua
+    # restringindo origens de script, estilo, conexão, frame e formulário.
+    add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://cdn.datatables.net https://cdn.tiny.cloud https://*.tiny.cloud; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://cdn.datatables.net https://cdn.tiny.cloud https://*.tiny.cloud https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; connect-src 'self' https://cdn.tiny.cloud https://*.tiny.cloud; frame-src 'self' blob: https://cdn.tiny.cloud https://*.tiny.cloud; worker-src 'self' blob:; media-src 'self'; manifest-src 'self'" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
     # Liveness do proxy. O healthcheck do Compose usa a aplicação real (/).
+    # default_type (em vez de add_header) preserva a herança dos cabeçalhos de
+    # segurança, que o nginx interrompe quando há add_header no nível do local.
     location = /health {
         access_log off;
-        add_header Content-Type text/plain;
+        default_type text/plain;
         return 200 "ok\n";
     }
 
