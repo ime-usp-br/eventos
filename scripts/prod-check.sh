@@ -15,6 +15,9 @@ MATRIX_FILE="${MATRIX_FILE:-docs/upgrade/matriz-dependencias.md}"
 UPGRADE_README="${UPGRADE_README:-docs/upgrade/README.md}"
 IGNORE_PLATFORM_BASELINE_FILE="Dockerfile"
 IGNORE_PLATFORM_BASELINE_COUNT=2
+LICENSE_REGISTRY="${LICENSE_REGISTRY:-docs/governance/licenca-e-uso-interno.md}"
+LICENSE_NOTICE="${LICENSE_NOTICE:-NOTICE}"
+LICENSE_README="${LICENSE_README:-README.md}"
 failures=0
 
 pass() {
@@ -52,6 +55,17 @@ check_absent_file() {
         fail "arquivo proibido no contrato: ${path}"
     else
         pass "ausente ${path}"
+    fi
+}
+
+check_text() {
+    file="$1"
+    needle="$2"
+    description="$3"
+    if [ -f "${file}" ] && grep -qF "${needle}" "${file}"; then
+        pass "${description}"
+    else
+        fail "${description}"
     fi
 }
 
@@ -118,6 +132,93 @@ do
         fail "não executável: ${path}"
     fi
 done
+
+printf '\n== Registro de uso interno e licença ==\n'
+check_present "${LICENSE_REGISTRY}"
+check_present "${LICENSE_NOTICE}"
+
+if [ -f "${LICENSE_REGISTRY}" ]; then
+    check_text "${LICENSE_REGISTRY}" "uso interno" \
+        "registro declara uso interno"
+    check_text "${LICENSE_REGISTRY}" "Vedação de distribuição" \
+        "registro contém seção de vedação de distribuição"
+    check_text "${LICENSE_REGISTRY}" "não pode ser distribuído" \
+        "registro veda distribuição"
+    check_text "${LICENSE_REGISTRY}" "nova deliberação" \
+        "registro exige nova deliberação para distribuição"
+    check_text "${LICENSE_REGISTRY}" "DOS-004" \
+        "registro cita a decisão de origem DOS-004"
+    check_text "${LICENSE_REGISTRY}" "RRS-002" \
+        "registro cita o risco RRS-002"
+    check_text "${LICENSE_REGISTRY}" "GPL-2.0-or-later" \
+        "registro lista dependências GPL-2.0-or-later"
+    check_text "${LICENSE_REGISTRY}" "GPL-3.0-or-later" \
+        "registro lista dependências GPL-3.0-or-later"
+fi
+
+if [ -f "${LICENSE_NOTICE}" ]; then
+    check_text "${LICENSE_NOTICE}" "uso interno" \
+        "NOTICE declara uso interno"
+    check_text "${LICENSE_NOTICE}" "não é distribuído" \
+        "NOTICE declara ausência de distribuição"
+    check_text "${LICENSE_NOTICE}" "nova deliberação" \
+        "NOTICE exige nova deliberação para distribuição"
+    check_text "${LICENSE_NOTICE}" "GPL" \
+        "NOTICE menciona as dependências GPL"
+fi
+
+if [ -f "${LICENSE_README}" ] && grep -qF "${LICENSE_REGISTRY}" "${LICENSE_README}"; then
+    pass "${LICENSE_README} aponta para ${LICENSE_REGISTRY}"
+else
+    fail "${LICENSE_README} deve apontar para ${LICENSE_REGISTRY}"
+fi
+
+if [ -f composer.json ] && grep -qE '"license"[[:space:]]*:[[:space:]]*"MIT"' composer.json; then
+    pass "composer.json mantém a declaração MIT sem relicença"
+else
+    fail "composer.json deve manter a declaração MIT (relicença exige nova deliberação)"
+fi
+
+if grep -RInE '(pode redistribuir|permiss[aã]o para distribuir|licenciad[oa] sob (a )?(licen[cç]a )?GPL)' \
+    "${LICENSE_README}" "${LICENSE_NOTICE}" "${LICENSE_REGISTRY}" >/dev/null 2>&1; then
+    fail "declaração de distribuição encontrada nos artefatos de licença"
+else
+    pass "sem declaração de distribuição/oferta nos artefatos de licença"
+fi
+
+gpl_rc=0
+gpl_packages="$(php -r '
+$json = json_decode(file_get_contents($argv[1]), true);
+if (!is_array($json)) { exit(1); }
+$packages = array_merge($json["packages"] ?? [], $json["packages-dev"] ?? []);
+$names = [];
+foreach ($packages as $package) {
+    foreach (($package["license"] ?? []) as $license) {
+        if (stripos($license, "GPL") === 0) {
+            $names[$package["name"]] = true;
+            break;
+        }
+    }
+}
+ksort($names);
+echo implode("\n", array_keys($names));
+' composer.lock 2>/dev/null)" || gpl_rc=$?
+if [ "${gpl_rc}" -ne 0 ]; then
+    fail "não foi possível ler dependências GPL de composer.lock"
+else
+    gpl_missing=0
+    for package in ${gpl_packages}; do
+        if grep -qF "${package}" "${LICENSE_REGISTRY}" 2>/dev/null; then
+            :
+        else
+            fail "dependência GPL ausente do registro: ${package}"
+            gpl_missing=$((gpl_missing + 1))
+        fi
+    done
+    if [ "${gpl_missing}" -eq 0 ]; then
+        pass "todas as dependências GPL do composer.lock estão registradas"
+    fi
+fi
 
 printf '\n== Variantes proibidas ==\n'
 check_absent_file docker-compose.db.yml

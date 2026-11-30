@@ -1,0 +1,22 @@
+Eventos IME
+===========
+
+Sistema mantido exclusivamente para uso interno no Instituto de Matemática e
+Estatística da Universidade de São Paulo (IME-USP).
+
+O código do projeto declara licença MIT em composer.json. A árvore de
+dependências inclui pacotes GPL-2.0-or-later e GPL-3.0-or-later, o que torna a
+distribuição incompatível com a declaração MIT enquanto não houver decisão
+formal de relicença ou de substituição dessas bibliotecas.
+
+O sistema não é distribuído e não pode ser distribuído nem ofertado como
+serviço sem parecer jurídico e nova deliberação registrada no ciclo de
+governança.
+
+A lista completa de dependências GPL, a decisão de origem e a vedação de
+distribuição estão registradas em:
+
+    docs/governance/licenca-e-uso-interno.md
+
+Decisão de origem: DOS-004, Opção [A], registrada em 2026-11-29 20:25:43.
+Risco associado: RRS-002 (passivo GPL latente sob uso interno).

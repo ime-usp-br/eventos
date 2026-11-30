@@ -7,6 +7,17 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Uso interno e licenciamento
+
+Este sistema é mantido exclusivamente para **uso interno** no IME-USP e não é
+distribuído. A declaração MIT do `composer.json` convive com dependências GPL;
+qualquer distribuição ou oferta como serviço exige parecer jurídico e nova
+deliberação formal.
+
+Consulte o registro oficial em
+[`docs/governance/licenca-e-uso-interno.md`](docs/governance/licenca-e-uso-interno.md)
+e o arquivo [`NOTICE`](NOTICE) antes de qualquer publicação.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
