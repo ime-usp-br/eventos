@@ -212,7 +212,7 @@ class Event extends Model
         return new \Google\Service\Calendar\Event($evento_array);
     }
     
-    public function sluggable()
+    public function sluggable(): array
     {
         return [
             'slug' => [
