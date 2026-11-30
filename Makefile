@@ -12,13 +12,14 @@ SHELL := /bin/sh
 export
 
 COMPOSE ?= docker compose
+COMPOSER_BIN ?= composer
 COMPOSE_FILE ?= docker-compose.yml
 TEST_COMPOSE_FILE ?= docker-compose.test.yml
 COMPOSE_PROJECT_NAME ?= eventos-local
 TEST_PROJECT_NAME ?= eventos-test
 WEB_PORT ?= 80
 
-.PHONY: help up down migrate seed test logs ps health config prod-check shell db-check backup-db restore-db
+.PHONY: help up down migrate seed test logs ps health config prod-check deps-baseline shell db-check backup-db restore-db
 
 .DEFAULT_GOAL := help
 
@@ -36,6 +37,7 @@ help:
 		'  health        valida o healthcheck HTTP' \
 		'  config        valida docker compose config (deploy e test)' \
 		'  prod-check    valida o contrato de deploy no repositório' \
+		'  deps-baseline registra a evidência de dependências do upgrade' \
 		'  shell         shell no container app' \
 		'  db-check      valida conexão com o banco externo' \
 		'  backup-db     executa scripts/backup-db.sh no host' \
@@ -85,6 +87,16 @@ config:
 
 prod-check:
 	sh scripts/prod-check.sh
+
+deps-baseline:
+	@printf '== composer why-not laravel/framework 13 ==\n'; \
+	$(COMPOSER_BIN) why-not laravel/framework 13; printf 'exit=%s\n' "$$?"; \
+	printf '== composer prohibits php 8.5 ==\n'; \
+	$(COMPOSER_BIN) prohibits php 8.5; printf 'exit=%s\n' "$$?"; \
+	printf '== composer audit --locked ==\n'; \
+	$(COMPOSER_BIN) audit --locked; printf 'exit=%s\n' "$$?"; \
+	printf '== composer validate --strict ==\n'; \
+	$(COMPOSER_BIN) validate --strict; printf 'exit=%s\n' "$$?"
 
 shell:
 	$(COMPOSE) -p $(COMPOSE_PROJECT_NAME) -f $(COMPOSE_FILE) exec app sh

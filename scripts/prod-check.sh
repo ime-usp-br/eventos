@@ -11,6 +11,10 @@ set -eu
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}"
 TEST_COMPOSE_FILE="${TEST_COMPOSE_FILE:-docker-compose.test.yml}"
 ENV_EXAMPLE=".env.example"
+MATRIX_FILE="${MATRIX_FILE:-docs/upgrade/matriz-dependencias.md}"
+UPGRADE_README="${UPGRADE_README:-docs/upgrade/README.md}"
+IGNORE_PLATFORM_BASELINE_FILE="Dockerfile"
+IGNORE_PLATFORM_BASELINE_COUNT=2
 failures=0
 
 pass() {
@@ -187,6 +191,140 @@ if grep -RInE 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-
     fail "possível segredo em arquivo versionado (revise o resultado do grep)"
 else
     pass "nenhum padrão óbvio de segredo encontrado"
+fi
+
+printf '\n== Matriz de dependências e gate de upgrade ==\n'
+check_present "${MATRIX_FILE}"
+check_present "${UPGRADE_README}"
+
+if [ -f "${MATRIX_FILE}" ]; then
+    for section in \
+        '## Baseline de runtime e framework' \
+        '## Matriz de dependências diretas' \
+        '## Evidência de baseline' \
+        '## Exceções de auditoria justificadas' \
+        '## Linha de base e critério de saída'
+    do
+        if grep -qF "${section}" "${MATRIX_FILE}"; then
+            pass "matriz contém ${section}"
+        else
+            fail "matriz sem seção obrigatória: ${section}"
+        fi
+    done
+
+    if [ -f composer.json ]; then
+        direct_packages="$(grep -oE '"[a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*"[[:space:]]*:' composer.json \
+            | sed -E 's/^"//; s/".*$//' \
+            | sort -u)"
+        direct_missing=0
+        if [ -z "${direct_packages}" ]; then
+            fail "não foi possível extrair dependências diretas de composer.json"
+        else
+            for package in ${direct_packages}; do
+                if ! grep -qF "${package}" "${MATRIX_FILE}"; then
+                    fail "dependência direta sem linha na matriz: ${package}"
+                    direct_missing=$((direct_missing + 1))
+                    continue
+                fi
+                baseline_target="$(awk -F'|' -v package="${package}" '
+                    {
+                        key = $1
+                        gsub(/^[ \t]+|[ \t]+$/, "", key)
+                        if (key == package) {
+                            target = $2
+                            gsub(/^[ \t]+|[ \t]+$/, "", target)
+                            print target
+                            exit
+                        }
+                    }' "${MATRIX_FILE}")"
+                case "${baseline_target}" in
+                    ""|"-"|"n/a"|"N/A")
+                        fail "dependência direta sem versão-alvo no baseline legível: ${package}"
+                        direct_missing=$((direct_missing + 1))
+                        ;;
+                    *)
+                        :
+                        ;;
+                esac
+            done
+            if [ "${direct_missing}" -eq 0 ]; then
+                pass "todas as dependências diretas estão registradas com versão-alvo no baseline legível"
+            fi
+        fi
+    else
+        fail "não existe composer.json"
+    fi
+fi
+
+printf '\n== Gate fail-closed de --ignore-platform-reqs ==\n'
+ignore_scan_paths=""
+for path in Dockerfile Makefile composer.json composer.lock package.json; do
+    if [ -f "${path}" ]; then
+        ignore_scan_paths="${ignore_scan_paths} ${path}"
+    fi
+done
+for path in scripts docker .github; do
+    if [ -d "${path}" ]; then
+        ignore_scan_paths="${ignore_scan_paths} ${path}"
+    fi
+done
+
+if [ -z "${ignore_scan_paths}" ]; then
+    fail "nenhum caminho de build encontrado para o gate de plataforma"
+else
+    ignore_matches="$(grep -RIn --exclude=prod-check.sh -- '--ignore-platform-reqs' ${ignore_scan_paths} 2>/dev/null || true)"
+    if [ -z "${ignore_matches}" ]; then
+        pass "sem --ignore-platform-reqs nos artefatos de build"
+    else
+        ignore_outside="$(printf '%s\n' "${ignore_matches}" | grep -v "^${IGNORE_PLATFORM_BASELINE_FILE}:" || true)"
+        ignore_baseline="$(printf '%s\n' "${ignore_matches}" | grep -c "^${IGNORE_PLATFORM_BASELINE_FILE}:" || true)"
+        [ -n "${ignore_baseline}" ] || ignore_baseline=0
+        if [ -n "${ignore_outside}" ]; then
+            fail "--ignore-platform-reqs fora do baseline permitido (${IGNORE_PLATFORM_BASELINE_FILE})"
+            printf '%s\n' "${ignore_outside}" | sed 's/^/  /' >&2
+        fi
+        if [ "${ignore_baseline}" -gt "${IGNORE_PLATFORM_BASELINE_COUNT}" ]; then
+            fail "--ignore-platform-reqs acima do baseline (${ignore_baseline} > ${IGNORE_PLATFORM_BASELINE_COUNT}) em ${IGNORE_PLATFORM_BASELINE_FILE}"
+        fi
+        if [ -z "${ignore_outside}" ] && [ "${ignore_baseline}" -le "${IGNORE_PLATFORM_BASELINE_COUNT}" ]; then
+            pass "--ignore-platform-reqs limitado ao baseline de ${ignore_baseline} ocorrência(s) no estágio vendor do ${IGNORE_PLATFORM_BASELINE_FILE}"
+        fi
+    fi
+fi
+
+printf '\n== Gate de advisories (composer audit --locked) ==\n'
+if ! command -v composer >/dev/null 2>&1; then
+    fail "composer não encontrado: o gate de advisories exige composer (fail-closed)"
+elif ! command -v php >/dev/null 2>&1; then
+    fail "php não encontrado: o gate de advisories exige php para ler o JSON (fail-closed)"
+elif [ ! -f "${MATRIX_FILE}" ]; then
+    fail "matriz ausente: não há como validar justificativas de advisory"
+else
+    audit_json="$(mktemp "${TMPDIR:-/tmp}/eventos-audit.XXXXXX")"
+    composer audit --locked --format=json >"${audit_json}" 2>/dev/null || true
+    if ! php -r 'json_decode(file_get_contents($argv[1]), true); exit(json_last_error() === JSON_ERROR_NONE ? 0 : 1);' "${audit_json}" >/dev/null 2>&1; then
+        fail "composer audit não produziu JSON válido; gate não pode ser avaliado"
+    else
+        audit_packages="$(php -r '$j = json_decode(file_get_contents($argv[1]), true); $a = array_keys($j["advisories"] ?? []); $b = array_keys($j["abandoned"] ?? []); $all = array_unique(array_merge($a, $b)); sort($all); echo implode("\n", $all);' "${audit_json}" 2>/dev/null || true)"
+        if [ -z "${audit_packages}" ]; then
+            pass "composer audit sem advisory e sem dependência abandonada"
+        else
+            matrix_justifications="$(awk 'index($0, "## Exceções de auditoria justificadas") == 1 {flag = 1; next} /^## / {flag = 0} flag' "${MATRIX_FILE}")"
+            audit_missing=0
+            for package in ${audit_packages}; do
+                if printf '%s\n' "${matrix_justifications}" | grep -qF "${package}"; then
+                    :
+                else
+                    fail "advisory/abandonado sem justificativa registrada: ${package}"
+                    audit_missing=$((audit_missing + 1))
+                fi
+            done
+            if [ "${audit_missing}" -eq 0 ]; then
+                pass "todos os advisories/abandonados do audit estão justificados na matriz"
+            fi
+        fi
+    fi
+    rm -f "${audit_json}"
 fi
 
 printf '\n'
