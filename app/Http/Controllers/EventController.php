@@ -150,12 +150,9 @@ class EventController extends Controller
             $attachment  = new Attachment;
             
             $attachment->nome = $anexo["arquivo"]->getClientOriginalName();
-            $attachment->caminhoArquivo = $anexo["arquivo"]->store($evento->id);
+            $attachment->caminhoArquivo = Storage::disk('local')->putFile((string) $evento->id, $anexo["arquivo"]);
 
             $evento->anexos()->save($attachment);
-
-            $attachment->link = route("attachments.download",$attachment);
-            $attachment->save();
         }
 
         if(Auth::user()->hasRole(["Administrador", "Moderador", "Operador"])){
@@ -266,12 +263,9 @@ class EventController extends Controller
                 $attachment  = new Attachment;
                 
                 $attachment->nome = $anexo["arquivo"]->getClientOriginalName();
-                $attachment->caminhoArquivo = $anexo["arquivo"]->store($event->id);
+                $attachment->caminhoArquivo = Storage::disk('local')->putFile((string) $event->id, $anexo["arquivo"]);
 
                 $event->anexos()->save($attachment);
-
-                $attachment->link = route("attachments.download",$attachment);
-                $attachment->save();
             }
         }        
 

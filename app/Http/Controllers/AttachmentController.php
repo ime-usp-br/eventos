@@ -101,10 +101,27 @@ class AttachmentController extends Controller
 
     public function download(Attachment $attachment)
     {
-        $tmp = explode(".",$attachment->caminhoArquivo);
+        $disk = Storage::disk('local');
+        $path = $this->relativePath($attachment->caminhoArquivo, $disk);
+
+        $tmp = explode(".",$path);
 
         $ext = !str_contains($attachment->nome, "." . end($tmp)) ? "." . end($tmp) : "";
 
-        return Storage::download($attachment->caminhoArquivo, $attachment->nome . $ext);
+        return $disk->download($path, $attachment->nome . $ext);
+    }
+
+    /**
+     * Normaliza caminhos legados absolutos para o caminho relativo do disco.
+     */
+    private function relativePath(string $path, $disk): string
+    {
+        $root = rtrim($disk->path(''), "/\\") . DIRECTORY_SEPARATOR;
+
+        if (str_starts_with($path, $root)) {
+            $path = substr($path, strlen($root));
+        }
+
+        return ltrim($path, "/\\");
     }
 }

@@ -29,4 +29,20 @@ class Attachment extends Model
     {
         return $this->belongsTo(Event::class, "eventoID");
     }
+
+    /**
+     * Gera a URL de download na leitura, sem persistir URL absoluta no banco.
+     */
+    public function getLinkAttribute($value)
+    {
+        if (! empty($value)) {
+            return $value;
+        }
+
+        if (! $this->exists) {
+            return null;
+        }
+
+        return route('attachments.download', $this);
+    }
 }

@@ -32,11 +32,11 @@ class Thesis extends Model
 
     public function aluno()
     {
-        $this->belongsTo(Student::class, 'alunoID');
+        return $this->belongsTo(Student::class, 'alunoID');
     }
 
     public function defesa()
     {
-        $this->belongsTo(Defense::class, "defesaID");
+        return $this->belongsTo(Defense::class, "defesaID");
     }
 }
