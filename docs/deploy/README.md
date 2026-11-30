@@ -180,6 +180,12 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `RUN_MIGRATIONS` | sim | `true` | `true` | `true` | não | Só o papel `web` executa. |
 | `RUN_SEEDERS` | sim | `true` | `false` | `false` | não | Bloqueado em `prod` pelo entrypoint. |
 | `WARM_CACHE` | sim | `false` | `true` | `true` | não | Aquece eventos/views. |
+| `MIGRATION_REQUIRE_BACKUP` | sim | `false` | `true` | `true` | não | Gate de cutover: bloqueia migration sem backup validado. Ver §12. |
+| `MIGRATION_REQUIRE_STORAGE_BACKUP` | não | `true` | `true` | `true` | não | Exige também backup de storage; vazio herda `MIGRATION_REQUIRE_BACKUP`. |
+| `MIGRATION_BACKUP_DIR` | não | vazio | `/var/www/storage/backups` | idem | não | Diretório dos backups avaliados; vazio usa `BACKUP_DIR`. |
+| `MIGRATION_BACKUP_FILE` | não | vazio | vazio | vazio | não | Caminho explícito do backup de banco; vazio usa o mais recente. |
+| `MIGRATION_STORAGE_BACKUP_FILE` | não | vazio | vazio | vazio | não | Caminho explícito do backup de storage. |
+| `MIGRATION_BACKUP_MAX_AGE_HOURS` | não | `24` | `24` | `24` | não | Frescor máximo do backup; `0` desabilita. |
 | `CONTAINER_ROLE` | — | `web`/`worker`/`scheduler` | idem | idem | não | Definido pelo compose; **não** configure no Portainer. |
 | `BACKUP_DIR` | não | `backups` | `backups` | `backups` | não | No container, use `/var/www/storage/backups`. |
 | `BACKUP_RETENTION_DAYS` | não | `7` | `7` | `7` | não | Retenção dos backups do projeto. |
@@ -323,6 +329,12 @@ endereço acessível. **Não use `extra_hosts` em produção.**
 As migrations rodam no container `app` no boot, quando `RUN_MIGRATIONS=true`.
 Elas **não** rodam no worker nem no scheduler. O entrypoint falha se a migration
 falhar.
+
+Com `MIGRATION_REQUIRE_BACKUP=true` (obrigatório na janela de cutover e no
+primeiro deploy Laravel 13), o entrypoint executa o gate de backup descrito em
+§12.4 **antes** de `php artisan migrate`: sem backup de banco — e de storage,
+salvo `MIGRATION_REQUIRE_STORAGE_BACKUP=false` — recente, com `.sha256` válido,
+o boot é abortado sem tocar no schema.
 
 Execução manual:
 
@@ -529,6 +541,226 @@ Ensaio registrado (`CTN-004`):
   canônica.
 - Se a produção já for a branch alvo e esta infraestrutura, não há cutover: basta
   padronizar e validar.
+
+Esta seção é o runbook obrigatório de cutover (`DOS-003`, `RGN-004`, `DTC-003`,
+`CTN-004`). Executar o cutover fora dela é vedado.
+
+### 12.1 Janela de cutover
+
+- A janela é agendada e comunicada com antecedência mínima de 48h para a
+  operação e os usuários afetados.
+- A janela padrão é fora do horário de pico, com duração reservada de 2h para
+  implantação, observação e decisão de promoção ou aborto.
+- Antes de abrir a janela: branch congelada, tag candidata publicada, imagem N-1
+  identificada, backups gerados e restore ensaiado.
+- Durante a janela não se faz deploy direto sem backup, não se altera schema
+  fora das migrations versionadas e não se promove canário sem as métricas de
+  §12.5.
+- Encerrada a janela: registrar em `docs/deploy/README.md` a data, a tag
+  implantada, os arquivos de backup/checksums, o resultado e a decisão
+  (promover, abortar ou reter N-1).
+
+### 12.2 Retenção da imagem N-1 por tag
+
+- Toda versão implantada usa uma tag imutável em `APP_VERSION`, no formato
+  `vYYYY.MM.DD.N` (ex.: `v2026.11.29.1`). `latest` não é tag de cutover.
+- A imagem N-1 é a tag anterior estável, mantida no registry e no host do
+  Portainer enquanto durar a janela de estabilização.
+- A N-1 **não** é removida (`docker image prune`, limpeza de registry ou
+  sobrescrita de tag) antes de: canário estabilizado, janela de observação
+  concluída, backup pós-release validado e decisão registrada.
+- O rollback mais rápido é trocar `APP_VERSION` pela tag da N-1 e redeployar a
+  stack; ver §12.6.
+- Enquanto a N-1 estiver retida, o schema precisa continuar compatível com ela:
+  migrations destrutivas do Google seguem a ordem de §12.7.
+
+### 12.3 Pré-condições obrigatórias (backup, restore e aborto)
+
+O cutover só começa se **todos** os itens abaixo estiverem comprovados:
+
+| # | Pré-condição | Evidência exigida |
+|---|---|---|
+| 1 | Backup de banco | `make backup-db` com arquivo `.sql.gz` e `.sha256` validado; caminho e checksum registrados. |
+| 2 | Backup de storage | `make backup-storage` com `.tar.gz` e `.sha256` validado; caminho e checksum registrados. |
+| 3 | Restore ensaiado | Restore de banco/storage em ambiente de ensaio, com `sha256sum -c` exit `0` e smoke test (§10.3 e §10.6). |
+| 4 | Imagem N-1 retida | Tag anterior identificada e presente no registry/host, pronta para `APP_VERSION` de rollback. |
+| 5 | Métricas de canário | Healthcheck, 5xx, login, inscrição, API pública e fila observáveis (§12.5). |
+| 6 | Critério de aborto | Critérios de §12.6 aceitos e comunicados antes da janela. |
+
+Dentro do container, os backups ficam no volume persistente:
+
+```bash
+docker compose -p eventos-prod exec -T \
+  -e BACKUP_DIR=/var/www/storage/backups app sh scripts/backup-db.sh
+docker compose -p eventos-prod exec -T \
+  -e BACKUP_DIR=/var/www/storage/backups app sh scripts/backup-storage.sh
+```
+
+Registrar arquivo, checksum SHA-256, data, responsável e a saída do restore
+ensaido. Backup sem checksum validado ou sem restore ensaiado não conta como
+caminho de volta.
+
+### 12.4 Gate de backup do entrypoint
+
+O papel `web` só executa `php artisan migrate` depois do gate
+`require_backup_before_migrations` (`docker/entrypoint.sh`). O gate é controlado
+por:
+
+| Variável | Efeito |
+|---|---|
+| `MIGRATION_REQUIRE_BACKUP=true` | Liga o gate; sem backup válido o boot falha antes da migration. |
+| `MIGRATION_REQUIRE_STORAGE_BACKUP` | `true` exige backup de storage; vazio herda `MIGRATION_REQUIRE_BACKUP`; `false` dispensa o storage conscientemente. |
+| `MIGRATION_BACKUP_DIR` | Diretório avaliado; vazio usa `BACKUP_DIR` (no container, `/var/www/storage/backups`). |
+| `MIGRATION_BACKUP_FILE` | Caminho explícito do backup de banco; vazio escolhe o mais recente do ambiente/banco. |
+| `MIGRATION_STORAGE_BACKUP_FILE` | Caminho explícito do backup de storage. |
+| `MIGRATION_BACKUP_MAX_AGE_HOURS` | Frescor máximo em horas (padrão `24`); `0` desabilita a idade. |
+
+O gate valida, para cada artefato: existência, `.sha256` correspondente,
+checksum SHA-256 e idade máxima. Qualquer falha produz exit code diferente de
+zero e mensagem `migration bloqueada`/`ERRO`, sem executar `migrate`. Worker e
+scheduler não passam pelo gate porque têm `RUN_MIGRATIONS=false`. Na janela de
+cutover, não usar `make migrate` manual para contornar o gate: as migrations
+entram pelo boot do papel `web` com `MIGRATION_REQUIRE_BACKUP=true`.
+
+Na janela de cutover e no primeiro deploy Laravel 13, configurar no Portainer:
+
+```text
+MIGRATION_REQUIRE_BACKUP=true
+MIGRATION_REQUIRE_STORAGE_BACKUP=true
+MIGRATION_BACKUP_DIR=/var/www/storage/backups
+MIGRATION_BACKUP_MAX_AGE_HOURS=24
+```
+
+Ensaio do comportamento do gate (homologação controlada, sem banco de
+homologação real; ver §12.8):
+
+```bash
+sh -n docker/entrypoint.sh
+```
+
+### 12.5 Canário ou azul/verde no primeiro deploy Laravel 13
+
+O primeiro deploy Laravel 13 **não** substitui a produção diretamente. Usar uma
+das duas estratégias, com métricas antes de promover:
+
+1. **Azul/verde (padrão recomendado):** subir uma stack candidata
+   (`eventos-prod-green`) com a tag nova, apontar o Proxy Host do NPM para o
+   alias da stack nova, observar e, se aprovado, manter; a stack azul (N-1)
+   permanece intacta e pronta para o retorno.
+2. **Canário:** expor a stack candidata em um Proxy Host separado (ex.:
+   `canario.<dominio>`) ou com peso reduzido no NPM, validar com usuários/chamadas
+   controladas e só então migrar o domínio principal.
+
+Métricas mínimas antes de promover:
+
+- healthcheck `GET /` em `200` de forma contínua na janela de observação;
+- taxa de 5xx abaixo de 1% e ausência de 5xx sustentado por 5 minutos;
+- login, inscrição, listagem de eventos/defesas, API pública (`/api/defesas`,
+  `/api/eventos`), TV e download de anexo validados;
+- worker processando a fila sem crescimento contínuo nem falhas repetidas;
+- logs sem erro crítico novo (migration, banco, storage, permissão, OAuth
+  residual);
+- comparação de contagens essenciais (eventos, inscrições, defesas, anexos)
+  antes/depois.
+
+Promover sem essas métricas confiáveis é vedado (`RGN-004`).
+
+### 12.6 Critério explícito de aborto e rollback por tag
+
+Abortar imediatamente — sem promover a candidata — se ocorrer **qualquer** item:
+
+- healthcheck de `/` falhar 3 vezes consecutivas ou ficar não-`200` por 5 min;
+- 5xx acima de 1% por 5 min ou erro 5xx sustentado;
+- login, inscrição, evento, defesa, API pública, TV ou anexo falharem duas vezes
+  no smoke test;
+- fila crescer sem drenar por 15 min ou jobs falharem repetidamente;
+- migration falhar, checksum/backup estiver ausente/inválido ou o restore
+  ensaiado não puder ser comprovado;
+- erro crítico de banco, storage, permissão ou credencial aparecer nos logs.
+
+Rollback por tag:
+
+1. Interromper a promoção; não remover a stack/imagem candidata até coletar
+   evidência.
+2. Reapontar o NPM para a stack azul **ou** definir `APP_VERSION` com a tag da
+   imagem N-1 no Portainer e redeployar o stack de produção.
+3. Confirmar healthcheck, login, inscrição e API na N-1.
+4. Se a N-1 não operar por incompatibilidade de schema, restaurar banco e
+   storage a partir dos backups de §12.3 (`scripts/restore-db.sh` exige
+   confirmação e `--confirm-prod`); o rollback por imagem é sempre a primeira
+   opção.
+5. Registrar tag de origem, tag de retorno, horários, arquivos/checksums e causa
+   do aborto.
+
+### 12.7 Ordem das migrations de drop do Google (`ETP-017`)
+
+As migrations de drop de `google_calendars` e das colunas `googleAgendaId`/
+`googleEventoId` de `events` são **destrutivas e irreversíveis**. Elas não
+compõem o release canário de Laravel 13 desta etapa de cutover.
+
+Regra de release:
+
+- o release canário (primeiro Laravel 13) mantém tabela e colunas Google para
+  que a imagem N-1 continue operando em rollback;
+- os drops só entram em release **posterior** à estabilização do canário, à
+  janela de observação concluída e à aposentadoria da imagem N-1;
+- antes do release de drop, `make backup-db` deve gerar backup com checksum
+  SHA-256 validado e a tabela `google_calendars` deve ser exportada
+  separadamente; falha de checksum aborta;
+- o rollback após o drop é backup + imagem compatível, não `migrate:rollback`
+  (o `down()` não recria o schema).
+
+### 12.8 Ensaio em homologação registrado (`ETP-015`)
+
+Ensaio controlado do runbook e do gate de backup. **Limitação declarada:** o
+repositório não possui banco/DNS/NPM de homologação; o ensaio usa MySQL 8.0
+efêmero isolado, a imagem real PHP 8.5/Laravel 13 e backups gerados pelos
+próprios `scripts/backup-db.sh` e `scripts/backup-storage.sh` contra esse banco
+e storage. O restore real deve ser repetido na infraestrutura de homologação
+conforme §10; este registro não substitui esse ensaio.
+
+- Data: `2026-11-30` (janela controlada, host local).
+- Imagem candidata: `eventos-app:etp015-ensaio`
+  (`sha256:0e129893c94e985986b800baa5565851a96c1a6960b357baa25e39eaa4901a85`).
+- Tag candidata: `etp015-ensaio` (`APP_VERSION` equivalente no ensaio).
+- Tag N-1 retida: `eventos-app:php85`
+  (`sha256:542bc61bb832ba40767cc41af8d8557dbfc517bbf467fcdab4944b311853ebe0`).
+- Ambiente do ensaio: MySQL 8.0 efêmero (`eventos_homolog`), volume de storage
+  isolado, `DEPLOY_ENV=homolog`, `RUN_MIGRATIONS=true`,
+  `MIGRATION_REQUIRE_BACKUP=true`, `MIGRATION_REQUIRE_STORAGE_BACKUP=true`,
+  `MIGRATION_BACKUP_DIR=/var/www/storage/backups`,
+  `MIGRATION_BACKUP_MAX_AGE_HOURS=24`.
+- Backup de banco (real, `scripts/backup-db.sh`):
+  `eventos-homolog-eventos_homolog-20261130-002149.sql.gz` (3493 bytes;
+  `.sha256` validado;
+  `07cd5e7a99fd30f642360e899f06db704e53a92d3b65a8f4400e536e206e3830`).
+- Backup de storage (real, `scripts/backup-storage.sh`):
+  `eventos-homolog-storage-20261130-002150.tar.gz` (178 bytes;
+  `.sha256` validado;
+  `739561974264dd475b50be793b0200b9a13fdf20748ed2410645359dfd88f477`).
+- Critério de aborto do ensaio: qualquer falha de checksum, de frescor, de
+  healthcheck ou de migration aborta a promoção e mantém a N-1; ausência de
+  backup de banco ou storage bloqueia o boot.
+- Cenários executados e resultado real:
+  - `sh -n docker/entrypoint.sh` → exit `0`.
+  - backups reais de banco e storage (gerados pelos scripts oficiais) → `banco:
+    backup validado`, `storage: backup validado`, `executando migrations`,
+    `Nothing to migrate`, 27 tabelas presentes e `iniciando php-fpm`
+    (exit `0`).
+  - sem backup → exit `1`, `migration bloqueada ... nenhum backup de banco`,
+    `migrate` não executado.
+  - apenas backup de banco → exit `1`, `migration bloqueada ... nenhum backup
+    de storage`.
+  - checksum adulterado → exit `1`, `checksum SHA-256 não confere`.
+  - backup com 3 dias e limite de 24h → exit `1`, `tem mais de 24h`.
+  - `MIGRATION_REQUIRE_BACKUP=false` sem backup → `gate de backup desabilitado`,
+    migration e `php-fpm` iniciados.
+  - rollback por tag para `eventos-app:php85` sobre o schema do canário →
+    migrations sem alteração destrutiva e `php-fpm` iniciado (N-1 compatível,
+    pois os drops do Google não compõem este release).
+- Resultado: gate e runbook exercitados com sucesso; promoção do ensaio
+  aprovada condicionada à repetição do restore real e ao registro na janela da
+  infraestrutura.
 
 ---
 

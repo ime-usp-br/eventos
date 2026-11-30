@@ -104,6 +104,18 @@ x-app-environment: &app-environment
     RUN_SEEDERS: "${RUN_SEEDERS:-false}"
     WARM_CACHE: "${WARM_CACHE:-false}"
 
+    # Gate de cutover (ETP-015). Com MIGRATION_REQUIRE_BACKUP=true o papel web
+    # não executa migrations sem backup de banco (e de storage, salvo
+    # MIGRATION_REQUIRE_STORAGE_BACKUP=false) recente e com checksum válido em
+    # MIGRATION_BACKUP_DIR/BACKUP_DIR. Usar true na janela de cutover e no
+    # primeiro deploy Laravel 13; ver docs/deploy/README.md §12.
+    MIGRATION_REQUIRE_BACKUP: "${MIGRATION_REQUIRE_BACKUP:-false}"
+    MIGRATION_REQUIRE_STORAGE_BACKUP: "${MIGRATION_REQUIRE_STORAGE_BACKUP:-}"
+    MIGRATION_BACKUP_DIR: "${MIGRATION_BACKUP_DIR:-}"
+    MIGRATION_BACKUP_FILE: "${MIGRATION_BACKUP_FILE:-}"
+    MIGRATION_STORAGE_BACKUP_FILE: "${MIGRATION_STORAGE_BACKUP_FILE:-}"
+    MIGRATION_BACKUP_MAX_AGE_HOURS: "${MIGRATION_BACKUP_MAX_AGE_HOURS:-24}"
+
     # Scripts de backup/restore.
     BACKUP_DIR: "${BACKUP_DIR:-backups}"
     BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-7}"
@@ -116,6 +128,9 @@ services:
     # =========================================================================
     # Runtime HTTP (php-fpm). Sem portas publicadas.
     # =========================================================================
+    # Em homologação/produção, APP_VERSION deve ser uma tag imutável (ex.:
+    # v2026.11.29) e a tag da imagem N-1 deve ser mantida para rollback. Não
+    # use "latest" na janela de cutover. Ver docs/deploy/README.md §12.
     app:
         build:
             context: .
