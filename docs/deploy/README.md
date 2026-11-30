@@ -103,6 +103,39 @@ preserva uploads, mídia e logs de integração. Não há bind mount de código.
 nginx serve `/storage/` diretamente do volume; a aplicação também cria o link
 `public/storage` para o mesmo destino.
 
+### 3.1 Importação agendada de defesas (`ETP-019`)
+
+O papel `scheduler` executa `php artisan schedule:work`, que lê o agendamento
+definido em `routes/console.php`. O agendamento chama o comando
+`php artisan import:defenses` (nunca o controller) nos dias úteis, de hora em
+hora, entre 08:00 e 18:00, com estas garantias:
+
+- **Não sobreposição:** `withoutOverlapping(60)` no evento agendado e um lock
+  (`Cache::lock('import:defenses')`) dentro do comando. Duas execuções
+  concorrentes não rodam ao mesmo tempo; a segunda registra alerta e é
+  ignorada.
+- **Um único servidor:** `onOneServer()` marca o evento para execução em apenas
+  um servidor com cache compartilhado.
+- **Timeout:** cada execução é interrompida por `SIGALRM` após
+  `IMPORT_DEFENSES_TIMEOUT` segundos (padrão `300`) e finaliza com falha e
+  alerta.
+- **Retry:** `IMPORT_DEFENSES_RETRY_ATTEMPTS` tentativas totais (padrão `3`),
+  com `IMPORT_DEFENSES_RETRY_SLEEP_MS` entre elas. O retry está habilitado
+  porque a idempotência de `ETP-018` foi comprovada pelo caso
+  `ImportCommandTest::test_rerun_does_not_duplicate_records` (verde), que
+  exercita o upsert por chave natural e a transação por aluno.
+- **Alerta:** falhas, timeout e execuções sobrepostas são gravados no canal
+  `alerts` de `config/logging.php`. Por padrão o canal escreve em `stderr`
+  (visível nos logs do container); defina `LOG_ALERT_CHANNELS=stderr,slack` e
+  `LOG_SLACK_WEBHOOK_URL` para também alertar no Slack. O evento agendado
+  registra um alerta adicional em `onFailure`.
+- **Fallback manual:** a rota autenticada de importação
+  (`DefenseController::importFromReplicado`) permanece disponível e usa o mesmo
+  `ReplicadoDefenseImporter`.
+
+Verificação operacional: `php artisan schedule:list` deve exibir
+`import:defenses`; os logs do `scheduler` mostram o resultado e os alertas.
+
 ---
 
 ## 4. Variáveis
@@ -141,6 +174,7 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `APP_STORAGE` | não | `/var/www/storage/app` | idem | idem | não | Caminho interno do storage. |
 | `LOG_CHANNEL` | sim | `stderr` | `stderr` | `stderr` | não | Logs em stdout/stderr. |
 | `LOG_LEVEL` | não | `debug` | `warning` | `warning` | não | Ajuste conforme operação. |
+| `LOG_ALERT_CHANNELS` | não | `stderr` | `stderr` | `stderr` | não | Canais do alerta da importação (lista por vírgula). Use `stderr,slack` com `LOG_SLACK_WEBHOOK_URL` para Slack. |
 | `DB_CONNECTION` | sim | `mysql` | `mysql` | `mysql` | não | `mysql`/`mariadb` ou `pgsql`. |
 | `DB_HOST` | sim | `db-dev.<dominio>` | `db-homolog.<dominio>` | `db.<dominio>` | não | **Domínio**, nunca `db`/serviço/localhost. |
 | `DB_PORT` | sim | `3306` | `3306` | `3306` | não | Porta do banco externo. |
@@ -176,6 +210,10 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `REPLICADO_DATABASE` | não | `replicado` | idem | idem | não | — |
 | `REPLICADO_USERNAME` | não | usuário | usuário | usuário | não | — |
 | `REPLICADO_PASSWORD` | não | segredo | segredo | segredo | **sim** | — |
+| `IMPORT_DEFENSES_LOCK_TTL` | não | `3600` | `3600` | `3600` | não | TTL do lock da importação em segundos. |
+| `IMPORT_DEFENSES_TIMEOUT` | não | `300` | `300` | `300` | não | Timeout por execução da importação em segundos. |
+| `IMPORT_DEFENSES_RETRY_ATTEMPTS` | não | `3` | `3` | `3` | não | Tentativas totais; retry habilitado pela idempotência comprovada em `ETP-018`. |
+| `IMPORT_DEFENSES_RETRY_SLEEP_MS` | não | `1000` | `1000` | `1000` | não | Espera entre tentativas em milissegundos. |
 | `RUN_MIGRATIONS` | sim | `true` | `true` | `true` | não | Só o papel `web` executa. |
 | `RUN_SEEDERS` | sim | `true` | `false` | `false` | não | Bloqueado em `prod` pelo entrypoint. |
 | `WARM_CACHE` | sim | `false` | `true` | `true` | não | Aquece eventos/views. |
@@ -812,6 +850,7 @@ conforme §10; este registro não substitui esse ensaio.
 | Permissão em storage | dono do volume | Recriar o volume ou ajustar ownership para `www-data`; não use bind mount. |
 | Worker não processa | logs de `worker`; tabela `jobs`; `QUEUE_CONNECTION` | Garantir migrations e conexão; `php artisan queue:restart`. |
 | Scheduler não importa | logs de `scheduler`; Replicado | Verificar `REPLICADO_*`, conectividade e logs. |
+| Alerta da importação não aparece | canal `alerts`; `LOG_ALERT_CHANNELS` | Conferir se o canal existe em `config/logging.php` e se `LOG_SLACK_WEBHOOK_URL` está definido ao usar `slack`. |
 | Migration falha | logs de `app` | Corrigir schema/credenciais; o entrypoint falha de propósito. |
 | Imagem antiga em uso | tag `APP_VERSION` | Registrar e fixar a tag; redeploy no Portainer. |
 

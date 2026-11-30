@@ -1,8 +1,8 @@
 <?php
 
-use App\Http\Controllers\DefenseController;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 /*
@@ -20,6 +20,13 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::call(function () {
-    DefenseController::importFromReplicado('ImportDefesesFromReplicadoTask');
-})->weekdays()->hourly()->between('8:00', '18:00')->name('ImportDefesesFromReplicadoTask');
+Schedule::command('import:defenses')
+    ->weekdays()
+    ->hourly()
+    ->between('8:00', '18:00')
+    ->withoutOverlapping(60)
+    ->onOneServer()
+    ->onFailure(function (): void {
+        Log::channel('alerts')->error('A importação agendada de defesas do Replicado falhou.');
+    })
+    ->name('ImportDefesesFromReplicadoTask');

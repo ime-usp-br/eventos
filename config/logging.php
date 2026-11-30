@@ -54,6 +54,15 @@ return [
             'ignore_exceptions' => false,
         ],
 
+        'alerts' => [
+            'driver' => 'stack',
+            'channels' => array_values(array_filter(array_map(
+                'trim',
+                explode(',', (string) env('LOG_ALERT_CHANNELS', 'stderr'))
+            ))),
+            'ignore_exceptions' => false,
+        ],
+
         'single' => [
             'driver' => 'single',
             'path' => storage_path('logs/laravel.log'),
