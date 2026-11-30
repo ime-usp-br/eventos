@@ -136,6 +136,34 @@ hora, entre 08:00 e 18:00, com estas garantias:
 Verificação operacional: `php artisan schedule:list` deve exibir
 `import:defenses`; os logs do `scheduler` mostram o resultado e os alertas.
 
+### 3.2 Retenção, anonimização e DSAR (`ETP-020`)
+
+A política por entidade está em
+[`docs/governance/retencao-e-dsar.md`](../governance/retencao-e-dsar.md) e a
+fonte legível por máquina em `config/privacy.php`. Os comandos de expurgo,
+anonimização e atendimento a titulares da `ETP-021` leem
+`config('privacy.entities.*')` e `config('privacy.dsar.*')`.
+
+- **Inscrições e anexos:** expurgo após o evento
+  (`PRIVACY_RETENTION_REGISTRATIONS_DAYS`,
+  `PRIVACY_RETENTION_ATTACHMENTS_DAYS`).
+- **Dados acadêmicos com guarda:** anonimização após o prazo
+  (`PRIVACY_RETENTION_ACADEMIC_DAYS`); nenhum registro acadêmico é apagado
+  antes da guarda.
+- **Usuários, logs e jobs falhos:** prazos próprios por entidade; a retenção
+  de backup (`BACKUP_RETENTION_DAYS`) é o mecanismo de expiração das cópias,
+  não a política de retenção dos dados ativos.
+- **DSAR:** SLA de `PRIVACY_DSAR_SLA_DAYS` (padrão 15 dias), prorrogação
+  justificada de `PRIVACY_DSAR_EXTENSION_DAYS` e trilha em
+  `privacy_audit_logs`/`data_subject_requests` (entregues na `ETP-021`). O
+  escopo inclui registros, anexos, logs, filas, backups e `google_calendar`
+  (este já eliminado).
+- **Google Calendar:** integração descontinuada; não há retenção vigente e a
+  reativação exige nova deliberação (`INV-005`).
+
+Verificação rápida: `php artisan config:show privacy` deve listar as entidades
+e o bloco `dsar`; `make prod-check` valida o contrato de deploy.
+
 ---
 
 ## 4. Variáveis
@@ -214,6 +242,20 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `IMPORT_DEFENSES_TIMEOUT` | não | `300` | `300` | `300` | não | Timeout por execução da importação em segundos. |
 | `IMPORT_DEFENSES_RETRY_ATTEMPTS` | não | `3` | `3` | `3` | não | Tentativas totais; retry habilitado pela idempotência comprovada em `ETP-018`. |
 | `IMPORT_DEFENSES_RETRY_SLEEP_MS` | não | `1000` | `1000` | `1000` | não | Espera entre tentativas em milissegundos. |
+| `PRIVACY_CONTROLLER` | não | `IME-USP` | idem | idem | não | Controlador indicado na política. |
+| `PRIVACY_DPO_CONTACT` | não | `dpo@ime.usp.br` | idem | idem | não | Contato do DPO. |
+| `PRIVACY_DSAR_CONTACT` | não | `privacidade@ime.usp.br` | idem | idem | não | Canal do titular para DSAR. |
+| `PRIVACY_POLICY_VERSION` | não | `2026.1` | idem | idem | não | Versão da política de retenção/DSAR. |
+| `PRIVACY_POLICY_REVIEWED_AT` | não | `2026-11-30` | idem | idem | não | Data da revisão vigente. |
+| `PRIVACY_RETENTION_REGISTRATIONS_DAYS` | não | `365` | `365` | `365` | não | Expurgo de inscrições após o evento. |
+| `PRIVACY_RETENTION_ATTACHMENTS_DAYS` | não | `365` | `365` | `365` | não | Expurgo de anexos após o evento. |
+| `PRIVACY_RETENTION_EVENTS_DAYS` | não | `1825` | `1825` | `1825` | não | Anonimização de PII de eventos após a guarda. |
+| `PRIVACY_RETENTION_ACADEMIC_DAYS` | não | `1825` | `1825` | `1825` | não | Anonimização de dados acadêmicos após a guarda. |
+| `PRIVACY_RETENTION_USERS_DAYS` | não | `365` | `365` | `365` | não | Anonimização após revogação do acesso. |
+| `PRIVACY_RETENTION_LOGS_DAYS` | não | `90` | `90` | `90` | não | Expurgo de logs da aplicação. |
+| `PRIVACY_RETENTION_FAILED_JOBS_DAYS` | não | `30` | `30` | `30` | não | Expurgo de jobs falhos. |
+| `PRIVACY_DSAR_SLA_DAYS` | não | `15` | `15` | `15` | não | SLA do DSAR em dias. |
+| `PRIVACY_DSAR_EXTENSION_DAYS` | não | `15` | `15` | `15` | não | Prorrogação máxima justificada do DSAR. |
 | `RUN_MIGRATIONS` | sim | `true` | `true` | `true` | não | Só o papel `web` executa. |
 | `RUN_SEEDERS` | sim | `true` | `false` | `false` | não | Bloqueado em `prod` pelo entrypoint. |
 | `WARM_CACHE` | sim | `false` | `true` | `true` | não | Aquece eventos/views. |
@@ -483,6 +525,12 @@ make restore-db \
 ### 10.4 Retenção, RPO e RTO
 
 - Retenção do projeto (banco e storage): `BACKUP_RETENTION_DAYS` (padrão `7`).
+- A retenção de backup **não substitui** a política de retenção de dados
+  pessoais: prazos por entidade e DSAR estão em
+  [`docs/governance/retencao-e-dsar.md`](../governance/retencao-e-dsar.md) e
+  `config/privacy.php`. Cópias em backup expiram por
+  `BACKUP_RETENTION_DAYS`; restore exige reaplicar expurgo/anonimização antes
+  de liberar o ambiente.
 - RPO/RTO propostos: RPO de até 24h e RTO de até 4h, **a confirmar com a
   infraestrutura**. O backup do projeto **complementa** o backup central da
   infra; não o substitui.
