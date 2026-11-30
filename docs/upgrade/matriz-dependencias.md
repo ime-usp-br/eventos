@@ -29,7 +29,7 @@ Legenda das decisões: **Atualizar** = manter o mesmo fornecedor e subir para a 
 |---|---|---|---|---|---|
 | `cviebrock/eloquent-sluggable` | `13.0.2` (Atualizado em ETP-011) | Nenhum: major 13 aceita `illuminate/* ^13.0`. | `13.0.2` (major 13) | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído. |
 | `fruitcake/laravel-cors` | **Removido em ETP-010** | Pacote abandonado; sem major com Laravel 13. | **Remover** (CORS nativo via `Illuminate\Http\Middleware\HandleCors`). | Sem advisory direto. | **Substituir/Remover** concluído; não reaparece no lock. |
-| `google/apiclient` | `v2.20.1` | Nenhum bloqueio de `illuminate/*`; aceita `guzzle ^7.8.2\|^8.0`. | `v2.20.1` (major 2) | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído; mantido para `ETP-017`. |
+| `google/apiclient` | `v2.20.1` | Nenhum bloqueio de `illuminate/*`; aceita `guzzle ^7.8.2\|^8.0`. | **Remover** (integração Google descontinuada) | Sem advisory no `composer audit --locked` atual. | **Substituir/Remover** concluído em `ETP-017`; não reaparece no lock. |
 | `guzzlehttp/guzzle` | `7.17.0` | PHP 8.5 aceito; Laravel 13 aceita `^7.8.2\|^8.0`. | `7.17.0` (última patch da major 7) | Advisories históricos corrigidos em `7.15.2`/`7.15.1`/`7.14.2`/`7.12.3`/`7.12.1`; `7.17.0` está acima de todos. | **Atualizar** concluído; major 8 fica fora deste salto. |
 | `laravel/framework` | `v13.44.1` (Atualizado em ETP-011) | Nenhum bloqueio: framework na major 13 exige PHP `^8.3` e resolve com PHP 8.4. | `v13.44.1` (última patch da major 13) | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído. |
 | `laravel/sanctum` | `v4.5.0` (Atualizado em ETP-011) | Nenhum: major 4 aceita `illuminate/* ^12.0\|^13.0`. | `v4.5.0` | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído. |
@@ -75,7 +75,7 @@ Bloco consumido por `scripts/prod-check.sh`. Formato: `dependencia|versao_alvo|d
 ```text
 cviebrock/eloquent-sluggable|13.0.2|Atualizado em ETP-011
 fruitcake/laravel-cors|Removido|Substituído pelo CORS nativo em ETP-010
-google/apiclient|v2.20.1|Atualizado em ETP-011
+google/apiclient|Removido|Removido em ETP-017
 guzzlehttp/guzzle|7.17.0|Atualizado em ETP-011
 laravel/framework|v13.44.1|Atualizado em ETP-011
 laravel/sanctum|v4.5.0|Atualizado em ETP-011

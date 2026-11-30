@@ -69,9 +69,6 @@ x-app-environment: &app-environment
     MAIL_FROM_NAME: "${MAIL_FROM_NAME:-Eventos IME}"
     MAIL_DEV_TEST: "${MAIL_DEV_TEST:-}"
 
-    # Google Calendar (arquivo JSON dentro do container).
-    GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
-
     # Senha Única USP.
     SENHAUNICA_KEY: "${SENHAUNICA_KEY:-}"
     SENHAUNICA_SECRET: "${SENHAUNICA_SECRET:-}"

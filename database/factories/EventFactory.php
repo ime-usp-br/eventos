@@ -38,8 +38,6 @@ class EventFactory extends Factory
             'dataAprovacao' => null,
             'modalidadeID' => ModalityFactory::new(),
             'tipoID' => KindFactory::new(),
-            'googleAgendaId' => null,
-            'googleEventoId' => null,
             'inscricaoPeloSistema' => false,
             'dataInicioInscricoes' => null,
             'dataFimInscricoes' => null,

@@ -7,9 +7,7 @@ use Illuminate\Http\Request;
 use Spatie\Permission\Models\Role;
 use Illuminate\Support\Facades\Gate;
 use App\Http\Requests\UpdateUserRequest;
-use App\Models\GoogleCalendar;
 use Auth;
-use Session;
 
 class UserController extends Controller
 {
@@ -30,12 +28,6 @@ class UserController extends Controller
         
         $users = User::all()->sortBy("name");
         $roles = Role::all()->sortBy("name");
-
-        $gc = GoogleCalendar::latest("updated_at")->first();
-
-        if(!$gc){
-            Session::flash("alert-warning","Não foi encontrada nenhuma conta Google para divulgação dos eventos na agenda.");
-        }
 
         return view('users.index', compact('users', 'roles'));
     }

@@ -99,8 +99,6 @@ Cada item possui exatamente os campos abaixo, na ordem em que aparecem:
     "emiteCertificado": 0,
     "nomeOrganizador": "Organizador A",
     "descricao": "Descrição do evento de contrato A.",
-    "googleAgendaId": null,
-    "googleEventoId": null,
     "inscricaoPeloSistema": 1,
     "dataInicioInscricoes": "01/02/2099",
     "dataFimInscricoes": "28/02/2099",
@@ -122,8 +120,8 @@ Tipos e observações:
 - Horários (`horarioInicial`, `horarioFinal`): string `H:i` ou `null`.
 - Booleanos persistidos (`exigeInscricao`, `gratuito`, `emiteCertificado`,
   `inscricaoPeloSistema`): inteiro `0`/`1`.
-- `googleAgendaId` e `googleEventoId` ainda compõem o payload atual; são
-  preservados nesta etapa e só podem sair em etapa própria com nova versão do contrato.
+- Os campos `googleAgendaId` e `googleEventoId` foram removidos do payload com
+  o descomissionamento da integração Google Calendar (`ETP-017`).
 - `anexos` expõe apenas `nome` e `link`; `caminhoArquivo` e `eventoID` são ocultos.
 - Campos internos (`id`, `cadastradorID`, `aprovado`, `slug`, foreign keys, timestamps) não são expostos.
 

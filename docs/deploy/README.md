@@ -165,7 +165,6 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `MAIL_FROM_ADDRESS` | não | `noreply@ime.usp.br` | idem | idem | não | — |
 | `MAIL_FROM_NAME` | não | `Eventos IME` | idem | idem | não | — |
 | `MAIL_DEV_TEST` | não | `dev@example.org` | vazio | vazio | não | Em `LARAVEL_ENV=local`, o app força envio para este endereço. |
-| `GOOGLE_CLIENT_SECRET` | não | caminho do JSON | idem | idem | não | Caminho dentro do container, não o conteúdo. |
 | `SENHAUNICA_KEY` | não | chave | chave | chave | **sim** | Senha Única USP. |
 | `SENHAUNICA_SECRET` | não | segredo | segredo | segredo | **sim** | Senha Única USP. |
 | `SENHAUNICA_CALLBACK_ID` | não | id | id | id | não | — |
@@ -709,6 +708,43 @@ Regra de release:
   separadamente; falha de checksum aborta;
 - o rollback após o drop é backup + imagem compatível, não `migrate:rollback`
   (o `down()` não recria o schema).
+
+Migrations de drop desta etapa:
+
+- `database/migrations/2026_11_30_003500_drop_google_calendars_table.php`
+  (`up()` condicionado a `Schema::hasTable('google_calendars')`);
+- `database/migrations/2026_11_30_003501_drop_google_columns_from_events_table.php`
+  (`up()` condicionado a `Schema::hasColumn('events', 'googleAgendaId')` e
+  `Schema::hasColumn('events', 'googleEventoId')`).
+- ambas têm `down()` sem recriação de schema e declaram a irreversibilidade.
+
+**Registro do ensaio de expurgo e revogação (`ETP-017`, volta 1):**
+
+- Data: `2026-11-30` (janela controlada, host local).
+- Responsável: Agente Implementador (`ETP-017`).
+- Limitação declarada: o repositório não possui banco nem credencial Google
+  reais. O ensaio usou MySQL 8.0 efêmero (`eventos_test`, isolado) e uma
+  credencial fictícia (`agenda@example.test`) para exercitar o caminho real de
+  revogação/expurgo; não houve chamada bem-sucedida ao endpoint do Google.
+- Backup de banco real (`make backup-db` →
+  `scripts/backup-db.sh`):
+  `backups/eventos-etp017-eventos_test-20261130-003444.sql.gz`
+  (3569 bytes; `.sha256` validado com `sha256sum -c` exit `0`;
+  `aad7e77c87c4f831c2e9a0cb808f4dbc9b2dd9a318ce12a4d6bf6ebe330f89e2`).
+- Export separado de `google_calendars`:
+  `backups/etp017-google_calendars-20261130-003449.sql.gz`
+  (889 bytes; 1 `INSERT`; `.sha256` validado;
+  `7d310c88da284501b868aee40e49182f5cdb3f481a6ed88039a0f47bb096c558`).
+- `php artisan google:revoke --dry-run` → exit `0`, 1 credencial relatada,
+  sem revogação/expurgo (comando temporário, removido ao final da etapa).
+- `php artisan google:revoke` → exit `0`, revogação remota não confirmada para
+  a credencial fictícia, 1 credencial expurgada localmente; consulta posterior
+  a `google_calendars` retornou `0` registros.
+- `docker compose -p eventos-test -f docker-compose.test.yml run --rm --build
+  app "php artisan migrate:fresh --force --no-interaction"` → exit `0`; schema
+  final sem `google_calendars` e sem `googleAgendaId`/`googleEventoId`.
+- Regra mantida: as duas migrations de drop **não** compõem o release canário;
+  só entram no release posterior à estabilização e à aposentadoria da N-1.
 
 ### 12.8 Ensaio em homologação registrado (`ETP-015`)
 
