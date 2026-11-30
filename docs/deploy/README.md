@@ -516,6 +516,42 @@ docker compose -f docker-compose.test.yml config
 make prod-check
 ```
 
+### 16.1 O que `make prod-check` valida
+
+`make prod-check` executa `scripts/prod-check.sh` no host. Ele valida:
+
+- o contrato da stack em `docker-compose.yml` e a presença dos artefatos
+  canônicos;
+- a ausência de segredos óbvios versionados;
+- o registro de uso interno, o `NOTICE` e a coerência da declaração MIT;
+- a matriz de dependências e o baseline de `--ignore-platform-reqs`;
+- a versão de PHP declarada no `FROM` do `Dockerfile`, comparada ao runtime
+  registrado na matriz, ao piso de `require.php` do `composer.json` e ao grafo
+  travado via `composer why-not php <versão> --locked`;
+- `composer check-platform-reqs --lock --no-dev` **somente** quando o PHP do
+  host coincide com a versão do `FROM`; caso contrário, imprime `SKIP` com o
+  motivo;
+- `composer audit --locked --format=json` e exige justificativa na matriz para
+  cada advisory ou pacote abandonado.
+
+O runtime atual da imagem é PHP 8.1 (`Dockerfile`), e o framework travado no
+lock é Laravel `v8.83.26`. A atualização para PHP 8.5/Laravel 13 é faseada e
+documentada em [`docs/upgrade/README.md`](../upgrade/README.md).
+
+### 16.2 O que `make prod-check` não valida
+
+O próprio script imprime estes limites na seção **Limites declarados desta
+verificação**:
+
+- não gera SBOM nem mantém inventário de componentes;
+- não executa SCA/SAST externos, secret scanning dedicado ou análise de código
+  além do `composer audit`;
+- não constrói a imagem Docker, não executa `make test` e não comprova a
+  compatibilidade real das extensões fora do runtime do `Dockerfile`.
+
+A validação de plataforma no runtime exige um host (ou container) com a mesma
+versão de PHP do `FROM`; fora disso, o check é declaradamente pulado.
+
 Buscas de contrato:
 
 ```bash

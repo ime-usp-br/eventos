@@ -5,6 +5,11 @@
 # Verifica que a stack única não contém banco, rede db, portas, bind mounts,
 # env_file, valores específicos de ambiente ou nomes instáveis. Também valida
 # a presença dos artefatos canônicos e a ausência de variantes proibidas.
+#
+# Valida ainda a versão de PHP declarada no Dockerfile, a coerência dessa
+# versão com a matriz de upgrade e, quando o PHP do host é o mesmo do runtime,
+# composer check-platform-reqs. A seção final declara explicitamente o que
+# NÃO é validado (SBOM, SCA/SAST externos, build da imagem e test suite).
 # =============================================================================
 set -eu
 
@@ -392,6 +397,89 @@ else
         fi
     fi
 fi
+
+printf '\n== Runtime PHP (Dockerfile) ==\n'
+docker_php_from=""
+docker_php_version=""
+docker_php_from="$(grep -E '^[[:space:]]*FROM[[:space:]]+php:[0-9]+\.[0-9]+-fpm' Dockerfile 2>/dev/null \
+    | head -n 1 | awk '{ print $2 }')"
+if [ -z "${docker_php_from}" ]; then
+    fail "Dockerfile não declara FROM php:<major>.<minor>-fpm"
+else
+    docker_php_version="$(printf '%s\n' "${docker_php_from}" | sed -E 's/^php:([0-9]+\.[0-9]+)-.*$/\1/')"
+    pass "runtime PHP declarado no Dockerfile: ${docker_php_version} (${docker_php_from})"
+
+    if [ -f "${MATRIX_FILE}" ] && grep -qF "php:${docker_php_version}-fpm" "${MATRIX_FILE}"; then
+        pass "matriz de upgrade registra o runtime PHP ${docker_php_version}"
+    else
+        fail "matriz de upgrade não registra o runtime PHP ${docker_php_version} do Dockerfile"
+    fi
+
+    if ! command -v php >/dev/null 2>&1; then
+        fail "php não encontrado: não é possível validar a versão do Dockerfile contra composer.json"
+    elif [ ! -f composer.json ]; then
+        fail "composer.json ausente: não é possível validar a versão de PHP do Dockerfile"
+    else
+        manifest_php_floor="$(php -r '
+$json = json_decode(file_get_contents($argv[1]), true);
+$constraint = is_array($json) ? ($json["require"]["php"] ?? "") : "";
+if ($constraint === "") { exit(1); }
+$floor = null;
+foreach (preg_split("/\s*\|\|\s*|\s*\|\s*/", $constraint) as $part) {
+    if (preg_match("/([0-9]+)\.([0-9]+)/", $part, $m)) {
+        $value = ((int) $m[1]) * 100 + (int) $m[2];
+        if ($floor === null || $value < $floor) { $floor = $value; }
+    }
+}
+if ($floor === null) { exit(1); }
+printf("%d.%d", intdiv($floor, 100), $floor % 100);
+' composer.json 2>/dev/null || true)"
+        if [ -z "${manifest_php_floor}" ]; then
+            fail "não foi possível ler o piso de require.php em composer.json"
+        else
+            docker_php_code="$(printf '%s\n' "${docker_php_version}" | awk -F. '{ printf "%d", ($1 * 100) + $2 }')"
+            manifest_php_code="$(printf '%s\n' "${manifest_php_floor}" | awk -F. '{ printf "%d", ($1 * 100) + $2 }')"
+            if [ "${docker_php_code}" -ge "${manifest_php_code}" ]; then
+                pass "runtime PHP ${docker_php_version} atende ao piso de composer.json (${manifest_php_floor})"
+            else
+                fail "runtime PHP ${docker_php_version} abaixo do piso de composer.json (${manifest_php_floor})"
+            fi
+        fi
+
+        if ! command -v composer >/dev/null 2>&1; then
+            fail "composer não encontrado: não é possível validar o runtime contra o grafo travado (fail-closed)"
+        elif ! composer why-not php "${docker_php_version}" --locked >/dev/null 2>&1; then
+            fail "grafo travado do composer.lock rejeita o runtime PHP ${docker_php_version} (composer why-not --locked)"
+        else
+            pass "grafo travado aceita o runtime PHP ${docker_php_version} (composer why-not --locked)"
+        fi
+    fi
+fi
+
+printf '\n== Plataforma do runtime (composer check-platform-reqs) ==\n'
+host_php_version="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;' 2>/dev/null || true)"
+if ! command -v composer >/dev/null 2>&1; then
+    fail "composer não encontrado: composer check-platform-reqs exige composer (fail-closed)"
+elif [ -z "${host_php_version}" ]; then
+    fail "php não encontrado: composer check-platform-reqs exige php (fail-closed)"
+elif [ -z "${docker_php_version}" ]; then
+    fail "runtime PHP do Dockerfile não identificado: composer check-platform-reqs não pode ser comparado"
+elif [ ! -f composer.lock ]; then
+    fail "composer.lock ausente: composer check-platform-reqs não pode ser executado"
+elif [ "${host_php_version}" != "${docker_php_version}" ]; then
+    printf 'SKIP: composer check-platform-reqs não executado: PHP do host %s difere do runtime do Dockerfile %s; extensões e plataforma só são validadas no runtime correspondente.\n' \
+        "${host_php_version}" "${docker_php_version}"
+elif composer check-platform-reqs --lock --no-dev >/dev/null 2>&1; then
+    pass "composer check-platform-reqs aprovado no PHP ${host_php_version} (runtime do Dockerfile)"
+else
+    fail "composer check-platform-reqs reprovado no PHP ${host_php_version} (runtime do Dockerfile)"
+fi
+
+printf '\n== Limites declarados desta verificação ==\n'
+printf 'INFO: validado: contrato de Compose, artefatos, segredos óbvios, licença, matriz, runtime PHP e advisories via composer audit --locked.\n'
+printf 'INFO: NÃO validado: SBOM (não há geração nem inventário de componentes).\n'
+printf 'INFO: NÃO validado: SCA/SAST externos, secret scanning dedicado e análise de código além de composer audit.\n'
+printf 'INFO: NÃO validado: build da imagem Docker, execução de `make test` e compatibilidade real de extensões fora do runtime do Dockerfile.\n'
 
 printf '\n== Gate de advisories (composer audit --locked) ==\n'
 if ! command -v composer >/dev/null 2>&1; then

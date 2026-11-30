@@ -26,8 +26,12 @@ COPY composer.json composer.lock ./
 
 # O lock já fixa as versões. O estágio de build pode usar um PHP mais novo que
 # o runtime (8.1) e não tem todas as extensões do runtime; por isso as
-# verificações de plataforma são ignoradas apenas aqui. O runtime real é
-# validado na imagem final, com as extensões instaladas.
+# verificações de plataforma são ignoradas apenas aqui. Essas duas ocorrências
+# são o baseline aceito por make prod-check e devem ser removidas em ETP-012.
+# A imagem final NÃO executa composer check-platform-reqs: este build não prova
+# compatibilidade de plataforma. A validação depende do runtime com as
+# extensões instaladas, executada por prod-check quando o host coincide com o
+# FROM abaixo.
 RUN if [ "${INSTALL_DEV}" = "true" ]; then \
         composer install \
             --no-interaction \
