@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "252e8039777a958ec8daab65a1b5e39a",
+    "content-hash": "1c07a9cfd2b54f624d43c3cf9dc20c1c",
     "packages": [
         {
             "name": "asm89/stack-cors",
@@ -6541,7 +6541,7 @@
         },
         {
             "name": "uspdev/laravel-usp-theme",
-            "version": "dev-master",
+            "version": "2022.11.28",
             "source": {
                 "type": "git",
                 "url": "https://github.com/ayrtonnotrya/laravel-usp-theme.git",
@@ -6550,10 +6550,8 @@
             "dist": {
                 "type": "zip",
                 "url": "https://api.github.com/repos/ayrtonnotrya/laravel-usp-theme/zipball/ea1b3df76a84602f631dc1c77221f48759618b88",
-                "reference": "ea1b3df76a84602f631dc1c77221f48759618b88",
-                "shasum": ""
+                "reference": "ea1b3df76a84602f631dc1c77221f48759618b88"
             },
-            "default-branch": true,
             "type": "library",
             "extra": {
                 "laravel": {
@@ -6576,17 +6574,7 @@
             "license": [
                 "GPL-2.0-or-later"
             ],
-            "authors": [
-                {
-                    "name": "Thiago Gomes Verissimo",
-                    "email": "thiago.verissimo@usp.br"
-                }
-            ],
-            "description": "usp theme for laravel",
-            "support": {
-                "source": "https://github.com/ayrtonnotrya/laravel-usp-theme/tree/master"
-            },
-            "time": "2022-11-28T15:16:00+00:00"
+            "description": "usp theme for laravel"
         },
         {
             "name": "uspdev/replicado",
@@ -9193,14 +9181,12 @@
     ],
     "aliases": [],
     "minimum-stability": "dev",
-    "stability-flags": {
-        "uspdev/laravel-usp-theme": 20
-    },
+    "stability-flags": [],
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
         "php": "^7.3|^8.0"
     },
     "platform-dev": [],
-    "plugin-api-version": "2.2.0"
+    "plugin-api-version": "2.6.0"
 }

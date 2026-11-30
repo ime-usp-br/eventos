@@ -1,5 +1,8 @@
 @extends('laravel-usp-theme::master')
 
+{{-- Tema USP congelado em 2022.11.28 (commit ea1b3df76a84602f631dc1c77221f48759618b88).
+     Risco RRS-001 aceito; registro em docs/governance/tema-usp-congelado.md. --}}
+
 @section('title') 
   @parent 
 @endsection

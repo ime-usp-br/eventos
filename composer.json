@@ -13,7 +13,7 @@
         "laravel/framework": "^8.75",
         "laravel/sanctum": "^2.11",
         "laravel/tinker": "^2.5",
-        "uspdev/laravel-usp-theme": "dev-master",
+        "uspdev/laravel-usp-theme": ">=2022.11.28 <2022.11.29",
         "uspdev/replicado": ">=1.15.0 <1.15.1",
         "uspdev/senhaunica-socialite": ">=4.3.3 <4.3.4"
     },
@@ -67,8 +67,44 @@
     "prefer-stable": true,
     "repositories": [
         {
-            "type": "vcs",
-            "url": "https://github.com/ayrtonnotrya/laravel-usp-theme.git"
+            "type": "package",
+            "package": {
+                "name": "uspdev/laravel-usp-theme",
+                "version": "2022.11.28",
+                "type": "library",
+                "description": "usp theme for laravel",
+                "license": [
+                    "GPL-2.0-or-later"
+                ],
+                "source": {
+                    "type": "git",
+                    "url": "https://github.com/ayrtonnotrya/laravel-usp-theme.git",
+                    "reference": "ea1b3df76a84602f631dc1c77221f48759618b88"
+                },
+                "dist": {
+                    "type": "zip",
+                    "url": "https://api.github.com/repos/ayrtonnotrya/laravel-usp-theme/zipball/ea1b3df76a84602f631dc1c77221f48759618b88",
+                    "reference": "ea1b3df76a84602f631dc1c77221f48759618b88"
+                },
+                "autoload": {
+                    "psr-4": {
+                        "Uspdev\\UspTheme\\": "src"
+                    },
+                    "files": [
+                        "src/helpers.php"
+                    ]
+                },
+                "extra": {
+                    "laravel": {
+                        "providers": [
+                            "Uspdev\\UspTheme\\ServiceProvider"
+                        ],
+                        "aliases": {
+                            "UspTheme": "Uspdev\\UspTheme\\Facades\\UspTheme"
+                        }
+                    }
+                }
+            }
         }
     ]
 }

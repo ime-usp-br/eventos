@@ -1,5 +1,11 @@
 <?php
 
+# Tema USP congelado (ETP-007 / RGN-007 / RRS-001).
+# Pacote fixado no commit ea1b3df76a84602f631dc1c77221f48759618b88 do fork
+# ayrtonnotrya/laravel-usp-theme (versão 2022.11.28), sem patches.
+# Não declarar compatibilidade com Laravel 13 sem evidência.
+# Registro: docs/governance/tema-usp-congelado.md
+
 $admin = [
 
 ];
