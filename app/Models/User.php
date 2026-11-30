@@ -47,25 +47,63 @@ class User extends Authenticatable
 
     public static function booted()
     {
-        static::created(function($user){
-            $codpes = $user->codpes;
-
-            $query = " SELECT *";
-            $query .= " FROM VINCULOPESSOAUSP AS VP";
-            $query .= " WHERE VP.codpes = :codpes";
-            $query .= " AND VP.tipfnc = :tipfnc";
-            $query .= " AND VP.codund = :codund";
-            $param = [
-                'codpes' => $codpes,
-                'tipfnc' => "Docente",
-                'codund' => "45",
-            ];
-    
-            $eh_doc = array_unique(DB::fetchAll($query, $param),SORT_REGULAR);
-
-            if($eh_doc){
-                $user->assignRole("Operador");
-            }
+        static::created(function (User $user) {
+            $user->applyAutomaticRoleAssignment();
         });
+    }
+
+    /**
+     * Atribui a função Operador de forma idempotente, registrando a explicação
+     * e os critérios da decisão automatizada para que o titular possa contestá-la.
+     */
+    public function applyAutomaticRoleAssignment(): ?RoleAssignment
+    {
+        $codpes = $this->codpes;
+
+        if ($codpes === null) {
+            return null;
+        }
+
+        $query = " SELECT *";
+        $query .= " FROM VINCULOPESSOAUSP AS VP";
+        $query .= " WHERE VP.codpes = :codpes";
+        $query .= " AND VP.tipfnc = :tipfnc";
+        $query .= " AND VP.codund = :codund";
+        $param = [
+            'codpes' => $codpes,
+            'tipfnc' => "Docente",
+            'codund' => "45",
+        ];
+
+        $eh_doc = array_unique(DB::fetchAll($query, $param), SORT_REGULAR);
+
+        if (! $eh_doc) {
+            return null;
+        }
+
+        $assignment = RoleAssignment::firstOrCreate(
+            [
+                'user_id' => $this->id,
+                'role' => 'Operador',
+                'source' => RoleAssignment::SOURCE_REPLICADO_DOCENTE,
+            ],
+            [
+                'status' => RoleAssignment::STATUS_ACTIVE,
+                'explanation' => 'Atribuição automática da função Operador porque o Replicado '
+                    . 'identificou vínculo funcional Docente na unidade 45.',
+                'criteria' => [
+                    'tipfnc' => 'Docente',
+                    'codund' => '45',
+                    'fonte' => 'Replicado VINCULOPESSOAUSP',
+                ],
+                'assigned_at' => now(),
+            ]
+        );
+
+        if ($assignment->isActive() && ! $this->hasRole('Operador')) {
+            $this->assignRole('Operador');
+        }
+
+        return $assignment;
     }
 }

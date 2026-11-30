@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuditImpersonation;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\RedirectIfAuthenticated;
 use Illuminate\Foundation\Application;
@@ -24,6 +25,8 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         $middleware->api(append: ['throttle:api']);
+
+        $middleware->web(append: [AuditImpersonation::class]);
 
         $middleware->alias([
             'auth' => Authenticate::class,

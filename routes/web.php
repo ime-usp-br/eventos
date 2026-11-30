@@ -36,6 +36,13 @@ Route::get('/proximos-eventos', function () {
 Route::get('/users/loginas', [UserController::class, 'loginas'])->name("users.loginas");
 Route::resource("users", UserController::class);
 
+Route::middleware('auth')->group(function () {
+    Route::get('/roles/assignments', [UserController::class, 'roleAssignments'])
+        ->name('role-assignments.index');
+    Route::post('/roles/assignments/{assignment}/contest', [UserController::class, 'contestRoleAssignment'])
+        ->name('role-assignments.contest');
+});
+
 Route::put("/events/validate/{event}", [EventController::class, "aprovar"])->name("events.validate");
 Route::put("/events/invalidate/{event}", [EventController::class, "desaprovar"])->name("events.invalidate");
 Route::resource("events", EventController::class);

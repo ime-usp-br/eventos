@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\RoleAssignment;
 use App\Models\User;
 use App\Services\PrivacyRetentionService;
 use Illuminate\Http\Request;
@@ -136,5 +137,86 @@ class UserController extends Controller
         }
 
         return view("users.loginas");
+    }
+
+    /**
+     * Explica as atribuições automáticas de papel do usuário autenticado.
+     */
+    public function roleAssignments(Request $request)
+    {
+        $user = Auth::user();
+
+        if (! $user) {
+            abort(403);
+        }
+
+        $assignments = RoleAssignment::query()
+            ->where('user_id', $user->id)
+            ->orderBy('assigned_at')
+            ->get()
+            ->map(fn (RoleAssignment $assignment): array => [
+                'id' => $assignment->id,
+                'role' => $assignment->role,
+                'source' => $assignment->source,
+                'status' => $assignment->status,
+                'explanation' => $assignment->explanation,
+                'criteria' => $assignment->criteria,
+                'assigned_at' => $assignment->assigned_at?->toIso8601String(),
+                'contested_at' => $assignment->contested_at?->toIso8601String(),
+            ]);
+
+        return response()->json(['assignments' => $assignments]);
+    }
+
+    /**
+     * Contesta uma atribuição automática e revoga o papel quando ela é a única origem.
+     */
+    public function contestRoleAssignment(Request $request, RoleAssignment $assignment)
+    {
+        $actor = Auth::user();
+
+        if (! $actor) {
+            abort(403);
+        }
+
+        $isOwner = (int) $assignment->user_id === (int) $actor->id;
+
+        if (! $isOwner && ! Gate::allows('editar usuario')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $assignment->update([
+            'status' => RoleAssignment::STATUS_CONTESTED,
+            'contested_at' => now(),
+            'contest_reason' => $validated['reason'],
+            'contested_by_id' => $actor->id,
+        ]);
+
+        $subject = User::find($assignment->user_id);
+        $stillActive = RoleAssignment::query()
+            ->where('user_id', $assignment->user_id)
+            ->where('role', $assignment->role)
+            ->where('status', RoleAssignment::STATUS_ACTIVE)
+            ->exists();
+
+        if ($subject && ! $stillActive && $subject->hasRole($assignment->role)) {
+            $subject->removeRole($assignment->role);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => $assignment->status,
+                'assignment_id' => $assignment->id,
+            ]);
+        }
+
+        return redirect()->back()->with(
+            'alert-info',
+            __('A atribuição automática foi contestada e o papel correspondente foi revisto.')
+        );
     }
 }
