@@ -30,3 +30,21 @@ Schedule::command('import:defenses')
         Log::channel('alerts')->error('A importação agendada de defesas do Replicado falhou.');
     })
     ->name('ImportDefesesFromReplicadoTask');
+
+Schedule::command('privacy:purge-registrations')
+    ->dailyAt('03:15')
+    ->withoutOverlapping(120)
+    ->onOneServer()
+    ->onFailure(function (): void {
+        Log::channel('alerts')->error('O expurgo agendado de inscrições e anexos falhou.');
+    })
+    ->name('PurgeRegistrationsTask');
+
+Schedule::command('privacy:anonymize-academic')
+    ->weeklyOn(1, '04:15')
+    ->withoutOverlapping(120)
+    ->onOneServer()
+    ->onFailure(function (): void {
+        Log::channel('alerts')->error('A anonimização agendada de dados acadêmicos falhou.');
+    })
+    ->name('AnonymizeAcademicDataTask');

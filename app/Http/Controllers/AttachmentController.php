@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attachment;
+use App\Services\PrivacyRetentionService;
 use Illuminate\Http\Request;
 use App\Http\Requests\DownloadAttachmentRequest;
 use Illuminate\Support\Facades\Storage;
+use Auth;
 
 class AttachmentController extends Controller
 {
@@ -80,9 +82,21 @@ class AttachmentController extends Controller
      * @param  \App\Models\Attachment  $attachment
      * @return \Illuminate\Http\Response
      */
-    public function destroy(Attachment $attachment)
+    public function destroy(Attachment $attachment, PrivacyRetentionService $retention)
     {
-        //
+        if (! Auth::check()) {
+            abort(401);
+        }
+
+        $eventOwner = optional($attachment->evento)->criador;
+
+        if (! Auth::user()->hasRole(["Administrador", "Moderador"]) and optional($eventOwner)->id != Auth::user()->id) {
+            abort(403);
+        }
+
+        $retention->deleteAttachment($attachment, false, "user:" . Auth::id());
+
+        return back()->with("alert-success", "Anexo removido");
     }
 
     public function download(Attachment $attachment)

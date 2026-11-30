@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateRegistrationRequest;
 use App\Mail\NotifyAboutRegistration;
 use App\Models\Registration;
 use App\Models\Event;
+use App\Services\PrivacyRetentionService;
 use Illuminate\Support\Facades\Mail;
 use Session;
 use Auth;
@@ -129,8 +130,22 @@ class RegistrationController extends Controller
      * @param  \App\Models\Registration  $registration
      * @return \Illuminate\Http\Response
      */
-    public function destroy(Registration $registration)
+    public function destroy(Registration $registration, PrivacyRetentionService $retention)
     {
-        //
+        if (! Auth::check()) {
+            return redirect("/login");
+        }
+
+        $eventOwner = optional($registration->evento)->criador;
+
+        if (! Auth::user()->hasRole(["Administrador", "Moderador"]) and optional($eventOwner)->id != Auth::user()->id) {
+            abort(403);
+        }
+
+        $retention->deleteRegistration($registration, false, "user:" . Auth::id());
+
+        Session::flash("alert-success", "Inscrição removida");
+
+        return redirect("/");
     }
 }

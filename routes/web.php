@@ -41,6 +41,7 @@ Route::put("/events/invalidate/{event}", [EventController::class, "desaprovar"])
 Route::resource("events", EventController::class);
 
 Route::get("/attachment/download/{attachment}",[AttachmentController::class, "download"])->name("attachments.download");
+Route::delete("/attachment/{attachment}",[AttachmentController::class, "destroy"])->name("attachments.destroy");
 
 Route::get("/api/eventos", [ApiController::class, "getAllEvents"]);
 Route::get("/api/defesas", [ApiController::class, "getAllDefenses"]);
@@ -52,6 +53,7 @@ Route::get("/inscricao/{slug}", [RegistrationController::class, "create"])->name
 Route::post("/inscricao/{slug}", [RegistrationController::class, "store"])->name("registration.store");
 Route::get("/events/{event}/subscriptions", [RegistrationController::class, "index"])->name("registration.index");
 Route::get("/subscription/{registration}", [RegistrationController::class, "show"])->name("registration.show");
+Route::delete("/subscription/{registration}", [RegistrationController::class, "destroy"])->name("registration.destroy");
 
 Route::get("/tv/defesas", [TVController::class, "defesas"]);
 

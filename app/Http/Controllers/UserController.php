@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\PrivacyRetentionService;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Role;
 use Illuminate\Support\Facades\Gate;
@@ -109,9 +110,23 @@ class UserController extends Controller
      * @param  \App\Models\User  $user
      * @return \Illuminate\Http\Response
      */
-    public function destroy(User $user)
+    public function destroy(User $user, PrivacyRetentionService $retention)
     {
-        //
+        if (! Gate::allows('editar usuario')) {
+            abort(403);
+        }
+
+        $retention->processUserDataRequest(
+            $user,
+            'anonymization',
+            false,
+            "user:" . Auth::id(),
+            null,
+            'user_anonymize',
+            'user_anonymize'
+        );
+
+        return redirect('/users');
     }
 
     public function loginas()

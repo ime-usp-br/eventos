@@ -164,6 +164,24 @@ anonimização e atendimento a titulares da `ETP-021` leem
 Verificação rápida: `php artisan config:show privacy` deve listar as entidades
 e o bloco `dsar`; `make prod-check` valida o contrato de deploy.
 
+Comandos operacionais (`ETP-021`):
+
+- `php artisan privacy:purge-registrations [--dry-run]` — expurga inscrições e
+  anexos vencidos, remove arquivos do storage e higieniza payloads de fila;
+  agendado diariamente às `03:15` com `withoutOverlapping` e `onOneServer`.
+- `php artisan privacy:anonymize-academic [--dry-run]` — anonimiza de forma
+  irreversível dados acadêmicos e usuários após o prazo de guarda; agendado
+  semanalmente (segunda-feira) às `04:15`.
+- `php artisan privacy:dsar --type=export|delete --subject=<id>
+  [--subject-type=auto] [--dry-run]` — atende pedido de titular cobrindo
+  registros, anexos, eventos, dados acadêmicos, usuários, logs, filas, backups
+  e `google_calendar`; grava `data_subject_requests`, `privacy_audit_logs` e a
+  evidência em `storage/app/privacy/dsar/`. `delete` é aceito como sinônimo de
+  `deletion`; o `--dry-run` não persiste trilha nem altera dados.
+
+O scheduler (`schedule:work`) executa os dois comandos de retenção; o DSAR é
+operado manualmente pelo DPO/Administrador com autenticação prévia.
+
 ---
 
 ## 4. Variáveis
