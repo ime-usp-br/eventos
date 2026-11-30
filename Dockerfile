@@ -16,31 +16,35 @@
 
 ARG INSTALL_DEV=false
 
-FROM composer:2 AS vendor
+FROM php:8.5-fpm-bookworm AS vendor
 
 ARG INSTALL_DEV
 
 WORKDIR /app
 
+# O estágio vendor resolve o lock no mesmo runtime PHP 8.5 da imagem final.
+# Ele instala pdo_dblib/FreeTDS, exigido por uspdev/replicado, e zip, usado
+# pelos downloads dist do Composer, para que o `composer install` valide a
+# plataforma de verdade. A matriz completa é verificada na imagem final.
+COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/install-php-extensions
+RUN chmod +x /usr/local/bin/install-php-extensions \
+    && install-php-extensions \
+        pdo_dblib \
+        zip
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
 COPY composer.json composer.lock ./
 
-# O lock já fixa as versões. O estágio de build pode usar um PHP mais novo que
-# o runtime (8.4) e não tem todas as extensões do runtime (por exemplo,
-# pdo_dblib); por isso as verificações de plataforma são ignoradas apenas aqui.
-# Essas duas ocorrências são o baseline aceito por make prod-check e devem ser
-# removidas em ETP-013, junto com a verificação de plataforma no estágio final.
-# A imagem final NÃO executa composer check-platform-reqs: este build não prova
-# compatibilidade de plataforma. A validação depende do runtime com as
-# extensões instaladas, executada por prod-check quando o host coincide com o
-# FROM abaixo.
+# O lock já fixa as versões. A verificação de plataforma permanece ligada no
+# estágio vendor: se o runtime não atender às extensões exigidas, o build falha.
 RUN if [ "${INSTALL_DEV}" = "true" ]; then \
         composer install \
             --no-interaction \
             --no-progress \
             --prefer-dist \
             --optimize-autoloader \
-            --no-scripts \
-            --ignore-platform-reqs; \
+            --no-scripts; \
     else \
         composer install \
             --no-dev \
@@ -48,11 +52,10 @@ RUN if [ "${INSTALL_DEV}" = "true" ]; then \
             --no-progress \
             --prefer-dist \
             --optimize-autoloader \
-            --no-scripts \
-            --ignore-platform-reqs; \
+            --no-scripts; \
     fi
 
-FROM php:8.4-fpm-bookworm
+FROM php:8.5-fpm-bookworm
 
 ARG INSTALL_DEV
 
@@ -87,9 +90,9 @@ RUN chmod +x /usr/local/bin/install-php-extensions \
         intl \
         gd
 
-# Validação fail-closed da matriz de extensões (ETP-012). O build falha se
-# alguma extensão exigida pelo runtime não estiver carregada, evitando imagem
-# PHP 8.4 aparentemente válida com pdo_dblib/FreeTDS ausente em runtime.
+# Validação fail-closed da matriz de extensões (ETP-012/ETP-013). O build falha
+# se alguma extensão exigida pelo runtime PHP 8.5 não estiver carregada,
+# evitando imagem aparentemente válida com pdo_dblib/FreeTDS ausente.
 RUN php -r ' \
         $required = ["pdo_mysql", "pdo_pgsql", "pdo_dblib", "mbstring", "exif", "pcntl", "bcmath", "zip", "intl", "gd"]; \
         $missing = array_values(array_filter($required, fn ($ext) => !extension_loaded($ext))); \
@@ -133,9 +136,12 @@ RUN chmod +x /usr/local/bin/eventos-entrypoint \
     && chown -R www-data:www-data storage bootstrap/cache public /var/www \
     && chmod -R u+rwX,g+rwX storage bootstrap/cache
 
+# composer check-platform-reqs (ETP-013) valida a plataforma no runtime real,
+# com todas as extensões instaladas, antes de o Composer sair da imagem final.
 RUN if [ "${INSTALL_DEV}" = "true" ]; then AUTOLOAD_FLAG=""; else AUTOLOAD_FLAG="--no-dev"; fi; \
     APP_KEY="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
         composer dump-autoload ${AUTOLOAD_FLAG} --optimize --no-interaction \
+    && composer check-platform-reqs \
     && rm -f /usr/bin/composer \
     && chown -R www-data:www-data vendor bootstrap/cache storage
 

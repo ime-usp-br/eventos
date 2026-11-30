@@ -19,7 +19,7 @@ ENV_EXAMPLE=".env.example"
 MATRIX_FILE="${MATRIX_FILE:-docs/upgrade/matriz-dependencias.md}"
 UPGRADE_README="${UPGRADE_README:-docs/upgrade/README.md}"
 IGNORE_PLATFORM_BASELINE_FILE="Dockerfile"
-IGNORE_PLATFORM_BASELINE_COUNT=2
+IGNORE_PLATFORM_BASELINE_COUNT=0
 LICENSE_REGISTRY="${LICENSE_REGISTRY:-docs/governance/licenca-e-uso-interno.md}"
 LICENSE_NOTICE="${LICENSE_NOTICE:-NOTICE}"
 LICENSE_README="${LICENSE_README:-README.md}"
@@ -386,14 +386,14 @@ else
         ignore_baseline="$(printf '%s\n' "${ignore_matches}" | grep -c "^${IGNORE_PLATFORM_BASELINE_FILE}:" || true)"
         [ -n "${ignore_baseline}" ] || ignore_baseline=0
         if [ -n "${ignore_outside}" ]; then
-            fail "--ignore-platform-reqs fora do baseline permitido (${IGNORE_PLATFORM_BASELINE_FILE})"
+            fail "--ignore-platform-reqs não é permitido em nenhum artefato de build"
             printf '%s\n' "${ignore_outside}" | sed 's/^/  /' >&2
         fi
         if [ "${ignore_baseline}" -gt "${IGNORE_PLATFORM_BASELINE_COUNT}" ]; then
-            fail "--ignore-platform-reqs acima do baseline (${ignore_baseline} > ${IGNORE_PLATFORM_BASELINE_COUNT}) em ${IGNORE_PLATFORM_BASELINE_FILE}"
+            fail "--ignore-platform-reqs não é permitido (${ignore_baseline} > ${IGNORE_PLATFORM_BASELINE_COUNT}) em ${IGNORE_PLATFORM_BASELINE_FILE}"
         fi
         if [ -z "${ignore_outside}" ] && [ "${ignore_baseline}" -le "${IGNORE_PLATFORM_BASELINE_COUNT}" ]; then
-            pass "--ignore-platform-reqs limitado ao baseline de ${ignore_baseline} ocorrência(s) no estágio vendor do ${IGNORE_PLATFORM_BASELINE_FILE}"
+            pass "--ignore-platform-reqs limitado ao baseline de ${ignore_baseline} ocorrência(s) em ${IGNORE_PLATFORM_BASELINE_FILE}"
         fi
     fi
 fi

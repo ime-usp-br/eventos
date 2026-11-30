@@ -1,25 +1,25 @@
 # Matriz de dependências e baseline do upgrade — Laravel 13 / PHP 8.5
 
-- **Etapa:** `ETP-012` — Etapa condicional PHP 8.4 e validação da matriz de extensões (baseline de dependências herdado da `ETP-011`)
+- **Etapa:** `ETP-013` — PHP 8.5 final e verificação de plataforma fail-closed (baseline de dependências herdado da `ETP-011`)
 - **Ciclo:** 01
-- **Fonte do baseline:** `composer.json`, `composer.lock`, `Dockerfile`, `docker/php/*` e `docker/freetds.conf` no estado do repositório após a execução de `ETP-012`.
+- **Fonte do baseline:** `composer.json`, `composer.lock`, `Dockerfile`, `docker/php/*` e `docker/freetds.conf` no estado do repositório após a execução de `ETP-013`.
 - **Normativa aplicada:** `RGN-001`, `RGN-002`, `DTC-001`, `CTN-001`, `CTN-002`, `INV-001`, `INV-002`.
-- **Limite de governança:** `DOS-016` continua **sem homologação**. Esta matriz é evidência técnica e critério de entrada de `ETP-012` a `ETP-013`; não substitui a homologação formal nem autoriza substituições fora do que `RGN-002` define.
+- **Limite de governança:** `DOS-016` continua **sem homologação**. Esta matriz é evidência técnica do fechamento de `ETP-013`; não substitui a homologação formal nem autoriza substituições fora do que `RGN-002` define.
 
 ## Baseline de runtime e framework
 
 | Item | Valor atual | Evidência |
 |---|---|---|
-| PHP declarado no manifesto | `^8.4` | `composer.json` (`require.php`) |
-| Plataforma de resolução do Composer | `8.4.27` | `composer.json` (`config.platform.php`) e `composer.lock` (`platform-overrides`) |
-| Runtime da imagem | `php:8.4-fpm-bookworm` (`8.4.28`) | `Dockerfile` (`FROM`); `php -v` na imagem `eventos-app:php84` |
-| PHP do ambiente de execução desta matriz | `8.4.27 (cli)` no host; `8.4.28` na imagem de teste | `php -v` e `make test` |
+| PHP declarado no manifesto | `^8.5` | `composer.json` (`require.php`) |
+| Plataforma de resolução do Composer | `8.5.13` | `composer.json` (`config.platform.php`) e `composer.lock` (`platform-overrides`) |
+| Runtime da imagem | `php:8.5-fpm-bookworm` (`8.5.13`) | `Dockerfile` (`FROM`); `php -v` na imagem `eventos-app:php85` |
+| PHP do ambiente de execução desta matriz | `8.4.27 (cli)` no host; `8.5.13` na imagem de teste | `php -v` e `make test` |
 | Framework travado no lock | `laravel/framework v13.44.1` | `composer.lock` |
-| Linha do salto (`ETP-011`) | Laravel 13.44.1 em PHP 8.4, esqueleto 11+ (`bootstrap/app.php`, `bootstrap/providers.php`, `routes/console.php`) | `composer.json`, `composer.lock`, `Dockerfile`, `bootstrap/app.php` |
+| Linha do salto (`ETP-011`) | Laravel 13.44.1, esqueleto 11+ (`bootstrap/app.php`, `bootstrap/providers.php`, `routes/console.php`) | `composer.json`, `composer.lock`, `Dockerfile`, `bootstrap/app.php` |
 | Alvo final | PHP 8.5 + Laravel 13 | `INV-001`, `RGN-001` |
-| Linha intermediária condicional de PHP | PHP 8.4 apenas se a matriz de extensões exigir | `DTC-001` |
+| Linha intermediária condicional de PHP | PHP 8.4 foi usada apenas como etapa de separação e não é destino | `DTC-001` |
 
-`CTN-001` exige linha de base por salto. A `ETP-011` fechou o salto para Laravel 13 com a última patch disponível (`v13.44.1`) e usa PHP 8.4.27 como plataforma de resolução, que é a linha necessária para o framework instalar e inicializar. A `ETP-012` validou a matriz de extensões no runtime `php:8.4-fpm-bookworm` (`8.4.28`), incluindo `pdo_dblib`/FreeTDS, e adicionou guarda fail-closed no build. A promoção do runtime para PHP 8.5 e a revalidação das extensões nessa linha permanecem em `ETP-013` (`DTC-001`). O PHP 8.4 deste salto não é declarado como destino final.
+`CTN-001` exige linha de base por salto. A `ETP-011` fechou o salto para Laravel 13 com a última patch disponível (`v13.44.1`). A `ETP-012` validou a matriz de extensões no runtime `php:8.4-fpm-bookworm` (`8.4.28`), incluindo `pdo_dblib`/FreeTDS, e adicionou guarda fail-closed no build. A `ETP-013` promove o manifesto, a plataforma do Composer e o runtime para PHP 8.5 (`8.5.13`), revalida as mesmas 10 extensões nessa linha e torna o build fail-closed com `composer check-platform-reqs` no runtime real, sem nenhum uso de `--ignore-platform-reqs` (`DTC-001`, `INV-001`).
 
 ## Matriz de dependências diretas
 
@@ -94,17 +94,17 @@ phpunit/phpunit|12.5.45|Atualizado em ETP-011
 
 ### Plataforma PHP
 
-| Item | Atual (ETP-012) | Bloqueio | Alvo | Decisão |
+| Item | Atual (ETP-013) | Bloqueio | Alvo | Decisão |
 |---|---|---|---|---|
-| `php` | `^8.4`; plataforma `8.4.27`; runtime `php:8.4-fpm-bookworm` (`8.4.28`) | Laravel 13 exige `^8.3`; o esqueleto novo e os componentes Symfony 8.x exigem PHP 8.4 para a resolução desta linha. | `8.5` (alvo final) | `ETP-011` fixa 8.4 como linha testável; `ETP-012` valida a matriz de extensões em 8.4 (verde); `ETP-013` fecha 8.5 (`DTC-001`). |
+| `php` | `^8.5`; plataforma `8.5.13`; runtime `php:8.5-fpm-bookworm` (`8.5.13`) | Nenhum no grafo travado; `composer prohibits php 8.5` retorna exit `0`. | `8.5` (alvo final) | `ETP-012` usou 8.4 apenas como etapa de separação; `ETP-013` fecha PHP 8.5 com `composer check-platform-reqs` fail-closed no build (`DTC-001`, `INV-001`). |
 
-## Matriz de extensões do runtime PHP 8.4 (ETP-012)
+## Matriz de extensões do runtime PHP 8.5 (ETP-013)
 
-Validação executada na imagem construída por `docker build -t eventos-app:php84 .` a partir de `FROM php:8.4-fpm-bookworm`. O runtime reporta **PHP 8.4.28 (cli)**. Cada extensão foi conferida com `php -m`/`extension_loaded()` dentro da imagem; o build agora falha se alguma delas não carregar (guarda fail-closed em `Dockerfile`, imediatamente após `install-php-extensions`).
+Validação executada na imagem construída por `docker build -t eventos-app:php85 .` a partir de `FROM php:8.5-fpm-bookworm`. O runtime reporta **PHP 8.5.13 (cli)**. Cada extensão foi conferida com `php -m`/`extension_loaded()` dentro da imagem; o build falha se alguma delas não carregar (guarda fail-closed em `Dockerfile`, imediatamente após `install-php-extensions`) e executa `composer check-platform-reqs` no runtime real antes de remover o Composer da imagem final.
 
-| Extensão | Uso no projeto | Origem da instalação | Status em PHP 8.4 | Evidência |
+| Extensão | Uso no projeto | Origem da instalação | Status em PHP 8.5 | Evidência |
 |---|---|---|---|---|
-| `pdo_mysql` | Banco principal do projeto (MySQL/MariaDB externo) | `install-php-extensions` | Presente | `php -m` na imagem `eventos-app:php84` |
+| `pdo_mysql` | Banco principal do projeto (MySQL/MariaDB externo) | `install-php-extensions` | Presente | `php -m` na imagem `eventos-app:php85` |
 | `pdo_pgsql` | Suporte aos scripts de banco (cliente/consultas PostgreSQL) | `install-php-extensions` | Presente | `php -m` |
 | `pdo_dblib` | Replicado USP via FreeTDS (`uspdev/replicado`) | `install-php-extensions` (compila FreeTDS) + `docker/freetds.conf` | Presente | `extension_loaded('pdo_dblib') === true` |
 | `mbstring` | Strings UTF-8 e validação | `install-php-extensions` | Presente | `php -m` |
@@ -115,11 +115,11 @@ Validação executada na imagem construída por `docker build -t eventos-app:php
 | `intl` | Formatação/locale | `install-php-extensions` | Presente | `php -m` |
 | `gd` | Geração/redimensionamento de imagens da TV | `install-php-extensions` | Presente | `php -m` |
 
-### Por que PHP 8.4 foi (ou não) necessário
+### Por que PHP 8.4 foi etapa intermediária e PHP 8.5 é o destino
 
-- **8.4 foi necessário como etapa de separação (`DTC-001`).** A matriz de extensões, notadamente `pdo_dblib`/FreeTDS, foi validada apenas nesta linha: todas as 10 extensões exigidas instalam e carregam no runtime `php:8.4-fpm-bookworm` (`8.4.28`). Usar 8.4 isola a variável "framework novo + grafo novo" da variável "runtime 8.5 + extensões 8.5", mantendo uma linha testável por salto (`RGN-001`, `CTN-001`).
-- **8.4 não é destino final (`INV-001`).** A promoção para `php:8.5-fpm-bookworm` e a revalidação da mesma matriz de extensões — incluindo o build de `pdo_dblib`/FreeTDS no PHP 8.5 — permanecem em `ETP-013`. Nenhuma evidência desta etapa deve ser lida como homologação de 8.5.
-- **Controles preservados.** `pdo_dblib`/FreeTDS não foi removido nem substituído; `--ignore-platform-reqs` continua restrito ao estágio `vendor` (baseline de 2 ocorrências, removido em `ETP-013`); `composer check-platform-reqs` não foi desligado.
+- **8.4 foi a etapa de separação (`DTC-001`), não o destino.** A `ETP-012` isolou a variável "framework novo + grafo novo" da variável "runtime 8.5 + extensões 8.5", validando as 10 extensões no runtime `php:8.4-fpm-bookworm` (`8.4.28`). A `ETP-013` revalida a mesma matriz no runtime final `php:8.5-fpm-bookworm` (`8.5.13`) e promove manifesto, plataforma do Composer e lock (`^8.5` / `8.5.13`).
+- **8.5 é o destino final (`INV-001`).** O runtime final, a plataforma de resolução e `require.php` estão em PHP 8.5; `laravel/framework` permanece `v13.44.1`. A conclusão não é declarada sem `php -v` 8.5 e Laravel 13.
+- **Controles preservados.** `pdo_dblib`/FreeTDS não foi removido nem substituído; a verificação de plataforma não é desligada em nenhum estágio (o estágio `vendor` instala `pdo_dblib` e o build final executa `composer check-platform-reqs`); `prod-check` passou a exigir zero ocorrências de desligamento de plataforma.
 
 ## Bloqueios remanescentes para Laravel 13 / PHP 8.5
 
@@ -141,7 +141,35 @@ O comando literal `composer why-not laravel/framework 13` resolve a restrição 
 
 ## Evidência de baseline
 
-Comandos obrigatórios da ficha (`CTN-001`, `CTN-002`, `CTN-003`, `CTN-008`) da `ETP-011`, executados no host deste repositório e na stack de teste. A saída integral e os exit codes reais estão em `docs/auditoria/consolidado/execucao/ETP-011-volta-1-testes.log`.
+Comandos obrigatórios das fichas de `ETP-011` a `ETP-013` (`CTN-001`, `CTN-002`, `CTN-003`, `CTN-008`), executados no host deste repositório e na stack de teste. As saídas integrais e os exit codes reais estão em `docs/auditoria/consolidado/execucao/ETP-011-volta-1-testes.log`, `.../ETP-012-volta-1-testes.log` e `.../ETP-013-volta-1-testes.log`.
+
+### `docker build -t eventos-app:php85 .` (ETP-013)
+
+- **Exit code:** `0`; `Successfully tagged eventos-app:php85`.
+- **Leitura:** a imagem `FROM php:8.5-fpm-bookworm` (runtime `8.5.13`) constrói sem desligar a verificação de plataforma no estágio `vendor` (instala `pdo_dblib` e `zip`) e executa `composer check-platform-reqs` no runtime real antes de remover o Composer. Todas as exigências de plataforma (`php 8.5.13`, `ext-pdo_dblib 8.5.13`, `ext-mbstring`, `ext-openssl`, etc.) retornam `success`.
+- **Evidência:** `docs/auditoria/consolidado/execucao/ETP-013-volta-1-testes.log`.
+
+### `docker run --rm eventos-app:php85 php -v` (ETP-013)
+
+- **Exit code:** `1` para o comando literal, pois o `ENTRYPOINT` de produção exige `DEPLOY_ENV`/`APP_KEY`.
+- **Exit code:** `0` com `docker run --rm --entrypoint php eventos-app:php85 -v`; saída `PHP 8.5.13 (cli)`.
+
+### `docker run --rm eventos-app:php85 php artisan about` (ETP-013)
+
+- **Exit code:** `1` para o comando literal, pelo mesmo motivo do `ENTRYPOINT`.
+- **Exit code:** `0` com `docker run --rm --entrypoint php eventos-app:php85 artisan about`; saída `Laravel Version 13.44.1`, `PHP Version 8.5.13`, Spatie Permissions `8.5.1`.
+
+### `make test` (ETP-013)
+
+- **Exit code:** `0`; `OK, but there were issues! Tests: 33, Assertions: 170, Deprecations: 1` em PHP `8.5.13` na stack `docker-compose.test.yml`. A única deprecação é `PDO::MYSQL_ATTR_SSL_CA` em `config/database.php:62`, fora do escopo desta etapa; não há falha nem erro e os fluxos P1/P2 permanecem verdes.
+
+### `make prod-check` (ETP-013)
+
+- **Exit code:** `0`; `prod-check: OK`, com `PASS: sem --ignore-platform-reqs nos artefatos de build` e runtime PHP `8.5` coerente com manifesto e lock.
+
+### `! rg -n "ignore-platform-reqs" Dockerfile` (ETP-013)
+
+- **Exit code:** `0` (nenhuma ocorrência no `Dockerfile`).
 
 ### `docker build -t eventos-app:php84 .` (ETP-012)
 
@@ -211,13 +239,14 @@ Nenhuma. O `composer audit --locked` da ETP-011 não reporta advisory nem pacote
 
 ## Linha de base e critério de saída
 
-### Critério de entrada (gate para `ETP-012`)
+### Critério de entrada (gate para `ETP-013`)
 
 1. `docs/upgrade/matriz-dependencias.md` e `docs/upgrade/README.md` existem e descrevem todas as dependências diretas.
 2. `make prod-check` retorna exit `0`.
-3. Nenhum novo uso de `--ignore-platform-reqs` fora do baseline de 2 ocorrências do estágio `vendor` do `Dockerfile`; a remoção total é critério de `ETP-013`.
+3. Nenhum uso de desligamento de verificação de plataforma nos artefatos de build (baseline zero; `prod-check` reprova qualquer ocorrência).
 4. Todo pacote com advisory ou abandonado no `composer audit --locked` está registrado na seção **Exceções de auditoria justificadas** (atualmente vazia).
 5. `DOS-016` continua sem homologação.
+6. A `ETP-012` fechou a matriz de extensões em PHP 8.4 com status verde.
 
 ### Critério de saída por salto
 
@@ -226,6 +255,6 @@ Nenhuma. O `composer audit --locked` da ETP-011 não reporta advisory nem pacote
 | `ETP-010` (linha intermediária) | Aplicação sobe em Laravel 10.50.5 / PHP 8.1 com rotas, middleware, CSRF, CORS, sessão, fila e console; suíte P1/P2 verde; bloqueios remanescentes documentados. **Status: verde.** | `composer validate --strict`, `php artisan route:list`, `php artisan about`, `make test`, `make prod-check`. |
 | `ETP-011` (Laravel 13) | `laravel/framework v13.44.1`; sem bloqueio à linha 13; `composer prohibits php 8.5` vazio; `composer audit --locked` sem advisory e sem pacote abandonado; `make test` e `make prod-check` verdes. **Status: verde.** | `composer show laravel/framework`, `composer validate --strict`, `composer audit --locked`, `composer why-not laravel/framework 13.*`, `composer prohibits php 8.5`, `php artisan about`, `make test`, `make prod-check`. |
 | `ETP-012` (matriz de extensões em PHP 8.4) | Imagem PHP 8.4 constrói com as 10 extensões exigidas (`pdo_mysql`, `pdo_pgsql`, `pdo_dblib`, `mbstring`, `exif`, `pcntl`, `bcmath`, `zip`, `intl`, `gd`); guarda fail-closed no build; `make test` verde; matriz registra por que 8.4 foi necessário e que 8.5 é o destino. **Status: verde.** | `docker build -t eventos-app:php84 .`, `docker run --rm --entrypoint php eventos-app:php84 -v`, `docker run --rm --entrypoint php eventos-app:php84 -m`, `make test`; seção **Matriz de extensões do runtime PHP 8.4**. |
-| `ETP-013` (PHP 8.5 final) | Dependências diretas na última patch da major compatível, sem `dev-master` não congelado e sem `--ignore-platform-reqs`; runtime `php:8.5-fpm-bookworm` com a mesma matriz de extensões; `composer check-platform-reqs` verde. **Status: pendente.** | `docker build -t eventos-app:php85 .`, `php -v`, `php artisan about`, `composer check-platform-reqs`, `composer show`, `composer validate --strict`, `make test`, `make prod-check`; atualização desta matriz. |
+| `ETP-013` (PHP 8.5 final) | Dependências diretas na última patch da major compatível, sem `dev-master` não congelado e sem desligar a verificação de plataforma; runtime `php:8.5-fpm-bookworm` (`8.5.13`) com a mesma matriz de extensões; `composer check-platform-reqs` verde no build; `laravel/framework v13.44.1`; `make test` e `make prod-check` verdes. **Status: verde.** | `docker build -t eventos-app:php85 .`, `docker run --rm --entrypoint php eventos-app:php85 -v`, `docker run --rm --entrypoint php eventos-app:php85 artisan about`, `composer check-platform-reqs` (no build), `composer show laravel/framework`, `composer validate --strict`, `make test`, `make prod-check`; seção **Matriz de extensões do runtime PHP 8.5**. |
 
-Enquanto o critério de saída de um salto não estiver verde, o salto seguinte permanece bloqueado (`CTN-001`). A `ETP-011` registra o salto para Laravel 13 verde; a `ETP-012` registra a matriz de extensões em PHP 8.4 verde e mantém `ETP-013` como fechamento em PHP 8.5; `ETP-013` é o salto final de runtime.
+Enquanto o critério de saída de um salto não estiver verde, o salto seguinte permanece bloqueado (`CTN-001`). A `ETP-011` registra o salto para Laravel 13 verde; a `ETP-012` registra a matriz de extensões em PHP 8.4 verde; a `ETP-013` fecha o runtime final em PHP 8.5 (`8.5.13`) com Laravel `v13.44.1`, extensões revalidadas e verificação de plataforma fail-closed.
