@@ -5,25 +5,24 @@
     "keywords": ["framework", "laravel"],
     "license": "MIT",
     "require": {
-        "php": "^7.3|^8.0",
-        "cviebrock/eloquent-sluggable": "^8.0",
-        "fruitcake/laravel-cors": "^2.0",
-        "google/apiclient": "^2.12.1",
-        "guzzlehttp/guzzle": "^7.0.1",
-        "laravel/framework": "^8.75",
-        "laravel/sanctum": "^2.11",
-        "laravel/tinker": "^2.5",
+        "php": "^8.1",
+        "cviebrock/eloquent-sluggable": "^10.0",
+        "google/apiclient": "^2.20.1",
+        "guzzlehttp/guzzle": "^7.8.2",
+        "laravel/framework": "^10.50",
+        "laravel/sanctum": "^3.3",
+        "laravel/tinker": "^2.11",
         "uspdev/laravel-usp-theme": ">=2022.11.28 <2022.11.29",
-        "uspdev/replicado": ">=1.15.0 <1.15.1",
-        "uspdev/senhaunica-socialite": ">=4.3.3 <4.3.4"
+        "uspdev/replicado": ">=1.28.9 <1.28.10",
+        "uspdev/senhaunica-socialite": ">=4.5.13 <4.5.14"
     },
     "require-dev": {
-        "facade/ignition": "^2.5",
-        "fakerphp/faker": "^1.9.1",
-        "laravel/sail": "^1.0.1",
-        "mockery/mockery": "^1.4.4",
-        "nunomaduro/collision": "^5.10",
-        "phpunit/phpunit": "^9.5.10"
+        "fakerphp/faker": "^1.23",
+        "laravel/sail": "^1.40",
+        "mockery/mockery": "^1.6",
+        "nunomaduro/collision": "^7.12",
+        "phpunit/phpunit": "^10.5",
+        "spatie/laravel-ignition": "^2.9"
     },
     "autoload": {
         "psr-4": {
@@ -61,9 +60,12 @@
     "config": {
         "optimize-autoloader": true,
         "preferred-install": "dist",
-        "sort-packages": true
+        "sort-packages": true,
+        "platform": {
+            "php": "8.1.0"
+        }
     },
-    "minimum-stability": "dev",
+    "minimum-stability": "stable",
     "prefer-stable": true,
     "repositories": [
         {

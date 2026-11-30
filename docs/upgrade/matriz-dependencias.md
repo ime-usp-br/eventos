@@ -1,136 +1,147 @@
 # Matriz de dependências e baseline do upgrade — Laravel 13 / PHP 8.5
 
-- **Etapa:** `ETP-004` — Matriz de dependências, baseline de versões e gate fail-closed
+- **Etapa:** `ETP-010` — Salto intermediário de framework e esqueleto mínimo compatível
 - **Ciclo:** 01
-- **Fonte do baseline:** `composer.json`, `composer.lock` e `Dockerfile` no estado do repositório desta execução.
+- **Fonte do baseline:** `composer.json`, `composer.lock` e `Dockerfile` no estado do repositório após a execução de `ETP-010`.
 - **Normativa aplicada:** `RGN-001`, `RGN-002`, `DTC-001`, `CTN-001`, `CTN-002`, `INV-001`.
-- **Limite de governança:** `DOS-016` continua **sem homologação**. Esta matriz é evidência técnica e critério de entrada de `ETP-010` a `ETP-013`; não substitui a homologação formal nem autoriza substituições fora do que `RGN-002` define.
+- **Limite de governança:** `DOS-016` continua **sem homologação**. Esta matriz é evidência técnica e critério de entrada de `ETP-011` a `ETP-013`; não substitui a homologação formal nem autoriza substituições fora do que `RGN-002` define.
 
 ## Baseline de runtime e framework
 
 | Item | Valor atual | Evidência |
 |---|---|---|
-| PHP declarado no manifesto | `^7.3\|^8.0` | `composer.json` (`require.php`) |
+| PHP declarado no manifesto | `^8.1` | `composer.json` (`require.php`) |
 | Runtime da imagem | `php:8.1-fpm-bookworm` | `Dockerfile` (`FROM`) |
 | PHP do ambiente de execução desta matriz | `8.4.27 (cli)` | `php -v` |
-| Framework travado no lock | `laravel/framework v8.83.26` | `composer.lock` |
+| Framework travado no lock | `laravel/framework v10.50.5` | `composer.lock` |
+| Linha intermediária do salto (`ETP-010`) | Laravel 10.50.5 em PHP 8.1, esqueleto legado compatível | `composer.json`, `composer.lock`, `Dockerfile` |
 | Alvo final | PHP 8.5 + Laravel 13 | `INV-001`, `RGN-001` |
-| Linha intermediária condicional | PHP 8.4 apenas se a matriz de extensões exigir | `DTC-001` |
+| Linha intermediária condicional de PHP | PHP 8.4 apenas se a matriz de extensões exigir | `DTC-001` |
 
-`CTN-001` exige linha de base por salto. A linha de base deste ciclo é a árvore atual acima; `ETP-010` deve registrar o resultado do salto intermediário antes de `ETP-011` avançar para Laravel 13.
+`CTN-001` exige linha de base por salto. A `ETP-010` escolheu a **última linha do esqueleto legado compatível com o runtime atual (PHP 8.1)**: Laravel 10.50.5. Laravel 11+ exige PHP 8.2 e o novo esqueleto (`bootstrap/app.php` com middleware/exceções, `bootstrap/providers.php` e agendamento em `routes/console.php`), que é escopo de `ETP-011`; PHP 8.4/8.5 é escopo de `ETP-012`/`ETP-013`. A linha intermediária não é tratada como destino final.
 
 ## Matriz de dependências diretas
 
-Legenda das decisões: **Atualizar** = manter o mesmo fornecedor e subir para a última patch da major compatível; **Substituir/Remover** = eliminar dependência abandonada ou sem major compatível, usando recurso nativo do framework ou substituto mantido; **Congelar** = fixar referência determinística sem declarar compatibilidade.
+Legenda das decisões: **Atualizar** = manter o mesmo fornecedor e subir para a última patch da major compatível; **Substituir/Remover** = eliminar dependência abandonada ou sem major compatível, usando recurso nativo do framework ou substituto mantido; **Congelar** = fixar referência determinística sem declarar compatibilidade. **Atualizado em ETP-010** indica o valor efetivamente resolvido no lock desta etapa.
 
-| Dependência | Versão atual (lock) | Bloqueio para Laravel 13 / PHP 8.5 | Versão-alvo (última patch da major compatível) | Patch de segurança | Decisão de substituição |
+| Dependência | Versão atual (lock ETP-010) | Bloqueio para Laravel 13 / PHP 8.5 | Versão-alvo (última patch da major compatível) | Patch de segurança | Decisão de substituição |
 |---|---|---|---|---|---|
-| `cviebrock/eloquent-sluggable` | `8.0.8` | Exige `illuminate/* ^8.0`; bloqueia Illuminate 13. | `13.0.2` (major 13) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `13.0.2`. |
-| `fruitcake/laravel-cors` | `v2.2.0` | Exige `illuminate/* ^6\|^7\|^8\|^9`; pacote abandonado e sem major com Laravel 13. | **Remover** (CORS nativo do Laravel 13, com `fruitcake/php-cors` transitivo e `HandleCors`). | Sem advisory direto; a remoção elimina o pacote abandonado do grafo direto. | **Substituir/Remover**: usar o CORS do framework; não manter dependência abandonada. |
-| `google/apiclient` | `v2.12.6` | Sem restrição direta de `illuminate/*`; versão antiga fixa `firebase/php-jwt` e `guzzle` antigos. | `v2.20.1` (major 2) | `firebase/php-jwt` CVE-2025-45769 (`<7.0.0`); `v2.20.1` aceita `^6.0\|\|^7.0` e permite resolver `7.2.2`. | **Atualizar** para `v2.20.1` e resolver `firebase/php-jwt >=7.0`. |
-| `guzzlehttp/guzzle` | `7.5.0` | PHP 8.5 aceito, mas Laravel 13 exige `^7.8.2\|\|^8.0`. | `7.17.0` (última patch da major 7, compatível com Laravel 13) | 9 advisories (`<7.15.2`, `<7.15.1`, `<7.14.2`, `<7.12.3`, `<7.12.1`); `7.17.0` corrige todos. | **Atualizar** dentro da major 7; major 8 fica fora deste salto. |
-| `laravel/framework` | `v8.83.26` | Framework/Illuminate 8; bloqueia Laravel 13. | `v13.44.1` (major 13) | CVE-2024-52301 corrigido em `8.83.28` (major 8 disponível em `v8.83.29`); o alvo `v13.44.1` está acima dos limites dos 7 advisories atuais. | **Atualizar** via `ETP-010` (linha intermediária) e `ETP-011` (Laravel 13). |
-| `laravel/sanctum` | `v2.15.1` | Exige `illuminate/* ^6.9\|^7.0\|^8.0\|^9.0`. | `v4.5.0` (major 4, exige `^12.0\|^13.0`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v4.5.0`. |
-| `laravel/tinker` | `v2.7.3` | Major 2 vai até Illuminate 12; não declara Laravel 13. | `v3.2.0` (major 3, exige `^12.0\|^13.0`) | Advisory transitivo `psy/psysh` CVE-2026-25129 (`<=0.12.18`); `v3.2.0` exige `psy/psysh ^0.12.19`. | **Atualizar** para `v3.2.0`. |
-| `uspdev/laravel-usp-theme` | `dev-master` | Fork sem tag; compatibilidade com Laravel 13 não declarada pelo upstream. | Referência determinística do fork congelado (`ETP-007`); **não declarar “corrigido”**. | Sem advisory no `composer audit --locked` atual. | **Congelar** o fork (risco `RRS-001`); sem substituição upstream nesta etapa. |
-| `uspdev/replicado` | `1.15.0` (pinada na `ETP-006`) | Exige `illuminate/support ^5\|^6\|^7\|^8`. | `1.28.9` (major 1, aceita `illuminate/* ^8` a `^13`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `1.28.9` em `ETP-011`; **pinada** em `1.15.0` nesta etapa. |
-| `uspdev/senhaunica-socialite` | `4.3.3` (pinada na `ETP-006`) | Depende de `laravel/socialite v5`, `socialiteproviders/manager v4.2.0` e `spatie/laravel-permission 4.4.3`, que bloqueiam Illuminate 13. | `4.5.13` (major 4) com transitivos `laravel/socialite 5.33.0`, `socialiteproviders/manager 4.10.0` e `spatie/laravel-permission 8.5.1` | Sem advisory direto; correção vem da resolução dos transitivos acima. | **Atualizar** `4.5.13` em `ETP-011`; **pinada** em `4.3.3` nesta etapa. |
-| `facade/ignition` | `2.17.6` | Exige `illuminate/support ^7.0\|^8.0`; sem major com Laravel 13; uso apenas em desenvolvimento. | **Remover**; se necessário, `spatie/laravel-ignition 2.13.0` (dev, compatível com Illuminate 13). | Sem advisory no `composer audit --locked` atual. | **Substituir/Remover** em `require-dev`; não manter pacote sem suporte a Laravel 13. |
-| `fakerphp/faker` | `v1.20.0` | Sem restrição de `illuminate/*`. | `v1.24.1` (major 1) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v1.24.1`. |
-| `laravel/sail` | `v1.16.3` | Exige `illuminate/* ^8.0\|^9.0`. | `v1.71.0` (major 1, exige `^12.0\|^13.0`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v1.71.0`. |
-| `mockery/mockery` | `1.5.1` | Sem restrição de `illuminate/*`. | `1.6.15` (major 1) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `1.6.15`. |
-| `nunomaduro/collision` | `v5.11.0` | Linha 5 depende de `symfony/console` 5; incompatível com Laravel 13. | `v8.9.6` (major 8, `symfony/console ^7.4\|^8.1`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v8.9.6`. |
-| `phpunit/phpunit` | `9.5.26` | Linha antiga de testes (PHPUnit 9); não é a linha usada pelo esqueleto Laravel 13. | `12.5.45` (major 12; esqueleto Laravel 13 usa `^12.5.12`) | CVE-2026-24765 corrigido em `9.6.33` na major 9; o alvo `12.5.45` já está corrigido. | **Atualizar** para a major 12. |
+| `cviebrock/eloquent-sluggable` | `10.0.0` (Atualizado em ETP-010) | Major 10 exige `illuminate/* ^10.0`; bloqueia Illuminate 13. | `13.0.2` (major 13) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `13.0.2` em `ETP-011`. |
+| `fruitcake/laravel-cors` | **Removido em ETP-010** | Pacote abandonado; sem major com Laravel 13. | **Remover** (CORS nativo do Laravel 10+ via `fruitcake/php-cors` transitivo e `Illuminate\Http\Middleware\HandleCors`). | Sem advisory direto; a remoção elimina o pacote abandonado do grafo direto. | **Substituir/Remover**: `app/Http/Kernel.php` usa `Illuminate\Http\Middleware\HandleCors` e `config/cors.php`. |
+| `google/apiclient` | `v2.20.1` (Atualizado em ETP-010) | Sem restrição direta de `illuminate/*`; a versão antiga fixava `firebase/php-jwt` e `guzzle` antigos. | `v2.20.1` (major 2) | `firebase/php-jwt` resolvido em `v7.2.2`; sem advisory no audit atual. | **Atualizar** concluído na linha intermediária; manter em `ETP-011`. |
+| `guzzlehttp/guzzle` | `7.17.0` (Atualizado em ETP-010) | PHP 8.5 aceito, mas Laravel 13 exige `^7.8.2\|\|^8.0`. | `7.17.0` (última patch da major 7, compatível com Laravel 13) | 9 advisories históricos (`<7.15.2`, `<7.15.1`, `<7.14.2`, `<7.12.3`, `<7.12.1`); `7.17.0` corrige todos. | **Atualizar** concluído na major 7; major 8 fica fora deste salto. |
+| `laravel/framework` | `v10.50.5` (linha intermediária) | Framework/Illuminate 10; bloqueia Laravel 13. | `v13.44.1` (major 13) | 5 advisories no audit atual da linha 10, todos sem patch na major 10 (correção disponível apenas em 12.60+ / 13.10+); registro na seção de exceções. | **Atualizar** via `ETP-011`; `ETP-010` não declara compatibilidade com 13. |
+| `laravel/sanctum` | `v3.3.3` (Atualizado em ETP-010) | Exige `illuminate/* ^9.21\|^10.0`. | `v4.5.0` (major 4, exige `^12.0\|^13.0`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v4.5.0` em `ETP-011`. |
+| `laravel/tinker` | `v2.11.1` (Atualizado em ETP-010) | Major 2 vai até Illuminate 12; não declara Laravel 13. | `v3.2.0` (major 3, exige `^12.0\|^13.0`) | Advisory transitivo `psy/psysh` CVE-2026-25129 (`<=0.12.18`); `v3.2.0` exige `psy/psysh ^0.12.19`. | **Atualizar** para `v3.2.0` em `ETP-011`. |
+| `uspdev/laravel-usp-theme` | `2022.11.28` (commit `ea1b3df…`) | Fork sem tag; compatibilidade com Laravel 13 não declarada pelo upstream. | Referência determinística do fork congelado (`ETP-007`); **não declarar “corrigido”**. | Sem advisory no `composer audit --locked` atual. | **Congelar** o fork (risco `RRS-001`); sem substituição upstream nesta etapa. |
+| `uspdev/replicado` | `1.28.9` (Atualizado em ETP-010) | Aceita `illuminate/collections ^8` a `^13`; não bloqueia 13. | `1.28.9` (major 1) | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído; mantém owner e revisão trimestral de `ETP-006`. |
+| `uspdev/senhaunica-socialite` | `4.5.13` (Atualizado em ETP-010) | Aceita `spatie/laravel-permission ^4` a `^8`, `socialite ^5` e `socialiteproviders/manager ^3\|^4`; não declarou Laravel 13. | `4.5.13` (major 4) com transitivos compatíveis | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído; revalidar com `ETP-011` (spatie 8 / socialite 12+). |
+| `facade/ignition` | **Removido em ETP-010** | Exige `illuminate/support ^7.0\|^8.0`; sem major com Laravel 13; uso apenas em desenvolvimento. | **Remover**; substituído por `spatie/laravel-ignition`. | Sem advisory no audit atual. | **Substituir/Remover** em `require-dev`; não manter pacote abandonado. |
+| `spatie/laravel-ignition` | `2.9.1` (novo em ETP-010) | Exige `illuminate/support ^10.0\|^11.0\|^12.0`; ainda não declara Laravel 13. | `2.13.0` (major 2, compatível com Illuminate 13) | Sem advisory no audit atual. | **Atualizar** para `2.13.0` em `ETP-011`. |
+| `fakerphp/faker` | `v1.24.1` (Atualizado em ETP-010) | Sem restrição de `illuminate/*`. | `v1.24.1` (major 1) | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído. |
+| `laravel/sail` | `v1.70.0` (Atualizado em ETP-010) | Compatível com a linha intermediária; não declara Laravel 13. | `v1.71.0` (major 1, exige `^12.0\|^13.0`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v1.71.0` em `ETP-011`. |
+| `mockery/mockery` | `1.6.15` (Atualizado em ETP-010) | Sem restrição de `illuminate/*`. | `1.6.15` (major 1) | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído. |
+| `nunomaduro/collision` | `v7.12.0` (Atualizado em ETP-010) | Linha 7 depende de `symfony/console ^6.4`; conflita com Laravel 13. | `v8.9.6` (major 8, `symfony/console ^7.4\|^8.1`) | Sem advisory no `composer audit --locked` atual. | **Atualizar** para `v8.9.6` em `ETP-011`. |
+| `phpunit/phpunit` | `10.5.67` (Atualizado em ETP-010) | Linha 10 do PHPUnit; PHP 8.5 é aceito, mas o esqueleto Laravel 13 usa PHPUnit 12. | `12.5.45` (major 12; esqueleto Laravel 13 usa `^12.5.12`) | CVE-2026-24765 corrigido em `9.6.33` na major 9 e nas linhas seguintes; `10.5.67` está acima do limite afetado. | **Atualizar** para a major 12 em `ETP-011`. |
 
-## Pinagem e ownership das bibliotecas USP (`ETP-006`)
+## Pinagem e ownership das bibliotecas USP
 
-A `ETP-006` fixou as duas bibliotecas institucionais em tags exatas via janela de um único release, mantendo `composer validate --strict` verde. O registro de owner, revisão trimestral e acompanhamento de advisories está em `docs/governance/bibliotecas-usp.md`.
+A `ETP-006` fixou as bibliotecas institucionais em tags exatas; a `ETP-010` atualizou as janelas para as versões-alvo da matriz, mantendo `composer validate --strict` verde. O registro de owner, revisão trimestral e acompanhamento de advisories está em `docs/governance/bibliotecas-usp.md`.
 
-| Biblioteca | Tag pinada | Constraint | Commit no lock | Owner | Última revisão | Próxima revisão |
+| Biblioteca | Tag resolvida | Constraint | Commit no lock | Owner | Última revisão | Próxima revisão |
 |---|---|---|---|---|---|---|
-| `uspdev/replicado` | `1.15.0` | `>=1.15.0 <1.15.1` | `440312a8d28bdefe64be57e49fa5b6b37fa3ddb3` | Equipe de Desenvolvimento do Eventos IME | 2026-11-29 | 2027-02-28 |
-| `uspdev/senhaunica-socialite` | `4.3.3` | `>=4.3.3 <4.3.4` | `857a913d047c79406084af4efa21852d70efb84c` | Equipe de Desenvolvimento do Eventos IME | 2026-11-29 | 2027-02-28 |
+| `uspdev/replicado` | `1.28.9` | `>=1.28.9 <1.28.10` | `aac9710f830fe2e58ccd0e720891a48ee5510378` | Equipe de Desenvolvimento do Eventos IME | 2026-11-29 | 2027-02-28 |
+| `uspdev/senhaunica-socialite` | `4.5.13` | `>=4.5.13 <4.5.14` | `993e9fc71b39f7d3760edf9207bcb7f6f2b0f19c` | Equipe de Desenvolvimento do Eventos IME | 2026-11-29 | 2027-02-28 |
 
-O tema `uspdev/laravel-usp-theme` permanece em `dev-master` como exceção transitória permitida nesta etapa; o congelamento determinístico é critério de `ETP-007`. As versões-alvo `1.28.9` e `4.5.13` continuam sendo o escopo de atualização de `ETP-011`.
+O tema `uspdev/laravel-usp-theme` permanece congelado em `2022.11.28`; o congelamento determinístico é critério de `ETP-007` e não é alterado nesta etapa.
 
 ### Baseline legível pelo gate
 
 Bloco consumido por `scripts/prod-check.sh`. Formato: `dependencia|versao_alvo|decisao`. O gate falha se uma dependência direta do `composer.json` não tiver linha aqui ou se a versão-alvo/decisão estiver vazia.
 
 ```text
-cviebrock/eloquent-sluggable|13.0.2|Atualizar
-fruitcake/laravel-cors|Remover|Substituir pelo CORS nativo do Laravel 13
-google/apiclient|v2.20.1|Atualizar
+cviebrock/eloquent-sluggable|13.0.2|Atualizar em ETP-011
+fruitcake/laravel-cors|Removido|Substituído pelo CORS nativo em ETP-010
+google/apiclient|v2.20.1|Atualizar concluído
 guzzlehttp/guzzle|7.17.0|Atualizar na major 7
-laravel/framework|v13.44.1|Atualizar via ETP-010/ETP-011
-laravel/sanctum|v4.5.0|Atualizar
-laravel/tinker|v3.2.0|Atualizar
-uspdev/laravel-usp-theme|dev-master congelado (ETP-007)|Congelar fork; não declarar corrigido
-uspdev/replicado|1.28.9|Atualizar
-uspdev/senhaunica-socialite|4.5.13|Atualizar com transitivos compatíveis
-facade/ignition|Remover; spatie/laravel-ignition 2.13.0 (dev)|Substituir/Remover
-fakerphp/faker|v1.24.1|Atualizar
-laravel/sail|v1.71.0|Atualizar
-mockery/mockery|1.6.15|Atualizar
-nunomaduro/collision|v8.9.6|Atualizar
-phpunit/phpunit|12.5.45|Atualizar para a major 12
+laravel/framework|v13.44.1|Atualizar via ETP-011
+laravel/sanctum|v4.5.0|Atualizar em ETP-011
+laravel/tinker|v3.2.0|Atualizar em ETP-011
+uspdev/laravel-usp-theme|2022.11.28 congelado (ETP-007)|Congelar fork; não declarar corrigido
+uspdev/replicado|1.28.9|Atualizar concluído
+uspdev/senhaunica-socialite|4.5.13|Atualizar concluído; revalidar transitivos em ETP-011
+facade/ignition|Removido|Substituído por spatie/laravel-ignition
+spatie/laravel-ignition|2.13.0|Atualizar em ETP-011
+fakerphp/faker|v1.24.1|Atualizar concluído
+laravel/sail|v1.71.0|Atualizar em ETP-011
+mockery/mockery|1.6.15|Atualizar concluído
+nunomaduro/collision|v8.9.6|Atualizar em ETP-011
+phpunit/phpunit|12.5.45|Atualizar para a major 12 em ETP-011
 ```
 
 ### Plataforma PHP
 
-| Item | Atual | Bloqueio | Alvo | Decisão |
+| Item | Atual (ETP-010) | Bloqueio | Alvo | Decisão |
 |---|---|---|---|---|
-| `php` | `^7.3\|^8.0`; runtime `8.1` | `cocur/slugify v4.3.0`, `nette/schema v1.2.3` e `nette/utils v3.2.8` recusam PHP 8.5. | `8.5` (alvo final) | Subir runtime e transitivos; `8.4` só como etapa condicional (`DTC-001`). |
+| `php` | `^8.1`; runtime `8.1` | Laravel 13 exige `^8.3`; a linha intermediária mantém PHP 8.1 para preservar o runtime testável. | `8.5` (alvo final) | `ETP-010` mantém 8.1; `ETP-012` valida 8.4 condicional; `ETP-013` fecha 8.5 (`DTC-001`). |
 
-## Bloqueios transitivos para PHP 8.5 e Laravel 13
+## Bloqueios remanescentes para Laravel 13 / PHP 8.5
 
-| Pacote transitivo | Versão atual | Bloqueio | Alvo | Etapa corretiva |
+Após a linha intermediária, o lock não apresenta bloqueio de PHP 8.5 (`composer prohibits php 8.5` retorna exit `0`), mas ainda não resolve Laravel 13. Os bloqueios remanescentes são de versão de framework/transitivos e pertencem a `ETP-011`:
+
+| Pacote | Versão na linha intermediária | Bloqueio para Laravel 13 | Alvo | Etapa corretiva |
 |---|---|---|---|---|
-| `cocur/slugify` | `v4.3.0` | PHP `~8.0`–`~8.2`; não aceita 8.5. | `v4.8.0` | `ETP-011` |
-| `nette/schema` | `v1.2.3` | PHP `>=7.1 <8.3`. | `v1.4.0` | `ETP-011` |
-| `nette/utils` | `v3.2.8` | PHP `>=7.2 <8.3`. | `v4.1.6` | `ETP-011` |
-| `spatie/laravel-permission` | `4.4.3` | Illuminate `^6\|^7\|^8`. | `8.5.1` | `ETP-011` |
-| `laravel/socialite` | `v5.5.6` | Illuminate `^6\|^7\|^8\|^9`. | `v5.33.0` | `ETP-011` |
-| `socialiteproviders/manager` | `v4.2.0` | Illuminate `^6\|^7\|^8\|^9`. | `4.10.0` | `ETP-011` |
-| `doctrine/dbal` | `3.5.1` | Sem bloqueio declarado; validar compatibilidade com a árvore final. | `4.6.0` (ou `3.10.7`, se a major 3 for mantida) | `ETP-011` |
-| `firebase/php-jwt` | `v6.3.1` | Advisory CVE-2025-45769 (`<7.0.0`). | `7.2.2` | `ETP-011` |
-| `league/flysystem` | travado pela árvore Laravel 8 | Advisory CVE-2026-102601 (`<=3.35.2`). | `>3.35.2` na árvore Laravel 13 | `ETP-011` |
-| `swiftmailer/swiftmailer` | `v6.3.0` | Pacote abandonado; substituído por `symfony/mailer` no Laravel 13. | Remover (usar `symfony/mailer`) | `ETP-011` |
+| `laravel/framework` | `v10.50.5` | Framework preso à major 10. | `v13.44.1` | `ETP-011` |
+| `cviebrock/eloquent-sluggable` | `10.0.0` | `illuminate/* ^10.0`. | `13.0.2` | `ETP-011` |
+| `laravel/sanctum` | `v3.3.3` | `illuminate/* ^9.21\|^10.0`. | `v4.5.0` | `ETP-011` |
+| `laravel/tinker` | `v2.11.1` | Linha 2; máximo Illuminate 12. | `v3.2.0` | `ETP-011` |
+| `nunomaduro/collision` | `v7.12.0` | `symfony/console ^6.4`; conflito com Laravel 13. | `v8.9.6` | `ETP-011` |
+| `spatie/laravel-ignition` | `2.9.1` | `illuminate/support ^10\|^11\|^12`. | `2.13.0` | `ETP-011` |
+| `spatie/laravel-permission` | `6.25.0` | Máximo Illuminate 12; senhaunica 4.5.13 pede `^4\|^5\|^6\|^7\|^8`. | `8.5.1` | `ETP-011` |
+| `laravel/socialite` | `v5.31.0` | Major 5; `ETP-011` exige linha compatível com Laravel 13. | `v5.33.0` ou superior compatível | `ETP-011` |
+| `socialiteproviders/manager` | `v4.8.1` | Máximo Illuminate 12. | `4.10.0` | `ETP-011` |
+| `kyslik/column-sortable` | `8.0.2` | Transição de dependência de `senhaunica` (major 8 aceita Illuminate 13). | `8.2.0` se compatível | `ETP-011` |
 
 ## Evidência de baseline
 
-Comandos obrigatórios da ficha (`CTN-001`, `CTN-002`), executados no host deste repositório. A saída integral das últimas 80 linhas e o exit code real estão em `docs/auditoria/consolidado/execucao/ETP-004-volta-1-testes.log`.
-
-### `composer why-not laravel/framework 13`
-
-- **Exit code:** `1` (existem bloqueios — resultado esperado para a linha de base).
-- **Bloqueios diretos observados:** `fruitcake/laravel-cors v2.2.0`, `laravel/sanctum v2.15.1`, `laravel/tinker v2.7.3`, `uspdev/replicado 1.15.0`, `laravel/socialite v5.5.6`, `socialiteproviders/manager v4.2.0`, `spatie/laravel-permission 4.4.3`.
-- **Bloqueios por versão de transitivo:** Laravel 13 exige, entre outros, `guzzlehttp/guzzle ^7.8.2` (lock: `7.5.0`), `symfony/* ^7.4\|^8.0` (lock: `5.4.x`), `league/flysystem ^3.25.1` (lock: `1.1.10`), `nesbot/carbon ^3.8.4` (lock: `2.63.0`) e `monolog/monolog ^3.0` (lock: `2.8.0`).
-- **Leitura:** o grafo atual não resolve com Laravel 13; a correção é a matriz acima, não `--ignore-platform-reqs`.
-
-### `composer prohibits php 8.5`
-
-- **Exit code:** `1`.
-- **Pacotes que recusam PHP 8.5:** `cocur/slugify v4.3.0`, `nette/schema v1.2.3`, `nette/utils v3.2.8`.
-- **Observação:** o Composer instalado não conhece a plataforma `php 8.5` (“Package `php` could not be found with constraint 8.5”), mas ainda avalia as restrições dos pacotes; o resultado é suficiente para identificar os bloqueios atuais.
-- **Leitura:** `DTC-001` permanece aplicável — PHP 8.4 pode ser etapa de separação, mas não substitui o alvo 8.5.
-
-### `composer audit --locked`
-
-- **Exit code:** `17`.
-- **Resultado:** 71 advisories distribuídos em 16 pacotes e 1 dependência abandonada (`swiftmailer/swiftmailer`).
-- **Pacotes com advisory:** `firebase/php-jwt`, `guzzlehttp/guzzle`, `guzzlehttp/psr7`, `laravel/framework`, `league/commonmark`, `league/flysystem`, `nesbot/carbon`, `phpseclib/phpseclib`, `phpunit/phpunit`, `psy/psysh`, `symfony/http-foundation`, `symfony/http-kernel`, `symfony/mime`, `symfony/polyfill-intl-idn`, `symfony/process`, `symfony/routing`.
-- **Leitura:** cada pacote acima está registrado em **Exceções de auditoria justificadas**. O gate de `make prod-check` falha se aparecer advisory de pacote não registrado ou abandonado não registrado.
+Comandos obrigatórios da ficha (`CTN-001`, `CTN-002`, `CTN-003`), executados no host deste repositório e na stack de teste. A saída integral e os exit codes reais estão em `docs/auditoria/consolidado/execucao/ETP-010-volta-1-testes.log`.
 
 ### `composer validate --strict`
 
 - **Exit code:** `0`.
 - **Saída:** `./composer.json is valid`.
 
-### `make prod-check`
+### `composer prohibits php 8.5`
 
-- **Exit code:** `0` após a implementação do gate desta etapa.
-- **Escopo do gate:** matriz e README presentes; todas as dependências diretas do `composer.json` registradas na matriz; `--ignore-platform-reqs` somente no baseline permitido do estágio `vendor` do `Dockerfile` (2 ocorrências, alvo de remoção em `ETP-010`/`ETP-011`); todo advisory/abandonado do `composer audit --locked` registrado na seção de justificativas.
+- **Exit code:** `0` (nenhum pacote do lock recusa PHP 8.5).
+- **Leitura:** a linha intermediária não bloqueia o alvo PHP 8.5; o alvo final ainda depende de Laravel 13 e da matriz de extensões.
+
+### `composer why-not laravel/framework 13`
+
+- **Exit code:** `1` (existem bloqueios — resultado esperado para a linha intermediária).
+- **Bloqueios diretos/transitivos observados:** `laravel/laravel` e `cviebrock/eloquent-sluggable` exigem Illuminate 10; `laravel/sanctum v3.3.3`, `laravel/tinker v2.11.1`, `nunomaduro/collision v7.12.0`, `socialiteproviders/manager v4.8.1` e `spatie/laravel-ignition 2.9.1` limitam a árvore até Illuminate 12; `laravel/framework v13` exige PHP `^8.3`, `brick/math ^0.14.2`, `laravel/prompts ^0.3`, `laravel/serializable-closure ^2.0.10`, `nesbot/carbon ^3.8.4`, `nunomaduro/termwind ^2.0` e Symfony 7.4/8.
+- **Leitura:** o grafo atual é a linha intermediária; a correção é `ETP-011`, não `--ignore-platform-reqs`.
+
+### `composer audit --locked`
+
+- **Exit code:** `1`.
+- **Resultado:** 5 advisories concentrados em `laravel/framework v10.50.5`; nenhuma dependência abandonada.
+- **Leitura:** todos os advisories estão registrados em **Exceções de auditoria justificadas** com etapa corretiva `ETP-011`. A linha intermediária não tem patch disponível dentro da major 10.
+
+### `php artisan route:list`
+
+- **Exit code:** `0`; `Showing [60] routes`.
+- **Leitura:** rotas web, API, inscrição, defesas, TV e rotas do pacote Senha Única carregam pelo `RouteServiceProvider` migrado para o esqueleto Laravel 10.
+
+### `php artisan about`
+
+- **Exit code:** `0`; Laravel `10.50.5`, PHP `8.4.27` no host, drivers de cache/sessão/fila/mail lidos pela configuração da aplicação.
+- **Leitura:** o console e o container de serviços inicializam.
+
+### `make test`
+
+- **Exit code:** `0`; `OK (33 tests, 170 assertions)` em PHP `8.1.34` na stack `docker-compose.test.yml`.
+- **Leitura:** os fluxos P1/P2 da suíte de aceitação continuam verdes após o salto intermediário.
 
 ## Exceções de auditoria justificadas
 
@@ -138,23 +149,7 @@ Esta seção é lida pelo gate `scripts/prod-check.sh`. Todo pacote listado pelo
 
 | Pacote | Tipo | Justificativa registrada | Etapa corretiva |
 |---|---|---|---|
-| `firebase/php-jwt` | advisory (CVE-2025-45769) | Transitivo de `google/apiclient`; correção via `google/apiclient v2.20.1` + `firebase/php-jwt >=7.0`. Risco aceito temporariamente sob `RGN-001`/`CTN-001`. | `ETP-011` |
-| `guzzlehttp/guzzle` | advisories (9) | Cliente HTTP direto; correção na major 7 (`7.17.0`) ou major 8. Risco aceito temporariamente; o gate reavalia a cada `prod-check`. | `ETP-011` |
-| `guzzlehttp/psr7` | advisories (5) | Transitivo de Guzzle; corrigido pela árvore de `guzzlehttp/guzzle` atualizada. | `ETP-011` |
-| `laravel/framework` | advisories (7) | Framework da linha de base (8.83.26); correção exige a linha Laravel 13 (`v13.44.1`) e a linha intermediária de `ETP-010`. Risco aceito sob `RGN-001`/`DTC-001`. | `ETP-010`, `ETP-011` |
-| `league/commonmark` | advisories (15) | Transitivo do framework; corrigido na árvore Laravel 13. | `ETP-011` |
-| `league/flysystem` | advisory (CVE-2026-102601) | Transitivo do framework; alvo `>3.35.2` na árvore Laravel 13. | `ETP-011` |
-| `nesbot/carbon` | advisory (CVE-2025-22145) | Transitivo do framework; Laravel 13 exige `^3.8.4`. | `ETP-011` |
-| `phpseclib/phpseclib` | advisories (11) | Transitivo de `google/apiclient`; corrigido pela atualização da árvore Google. | `ETP-011` |
-| `phpunit/phpunit` | advisory (CVE-2026-24765) | Ferramenta de desenvolvimento; alvo major 12 (`12.5.45`), usada pelo esqueleto Laravel 13. | `ETP-011` |
-| `psy/psysh` | advisory (CVE-2026-25129) | Transitivo de `laravel/tinker`; `tinker v3.2.0` exige `^0.12.19`. | `ETP-011` |
-| `symfony/http-foundation` | advisories (6) | Transitivo do framework; corrigido na árvore Symfony 7.4/8 exigida por Laravel 13. | `ETP-010`, `ETP-011` |
-| `symfony/http-kernel` | advisories (3) | Transitivo do framework; corrigido na árvore Symfony 7.4/8 exigida por Laravel 13. | `ETP-010`, `ETP-011` |
-| `symfony/mime` | advisories (2) | Transitivo do framework/mailer; corrigido na árvore Laravel 13. | `ETP-011` |
-| `symfony/polyfill-intl-idn` | advisory (CVE-2026-46644) | Transitivo do framework; corrigido na árvore Laravel 13. | `ETP-011` |
-| `symfony/process` | advisories (2) | Transitivo do framework; Laravel 13 exige `^7.4.5\|^8.0.5`. | `ETP-011` |
-| `symfony/routing` | advisories (5) | Transitivo do framework; corrigido na árvore Symfony 7.4/8 exigida por Laravel 13. | `ETP-011` |
-| `swiftmailer/swiftmailer` | abandonado | Dependência transitiva do Laravel 8; removida quando Laravel 13 usa `symfony/mailer`. Risco aceito temporariamente sob `RGN-002`. | `ETP-011` |
+| `laravel/framework` | advisories (5) | Framework da linha intermediária (`v10.50.5`). As correções disponíveis exigem 12.60+ / 13.10+ e a migração de esqueleto; não há patch na major 10. Risco aceito sob `RGN-001`/`DTC-001`. | `ETP-011` |
 
 ## Linha de base e critério de saída
 
@@ -164,14 +159,14 @@ Esta seção é lida pelo gate `scripts/prod-check.sh`. Todo pacote listado pelo
 2. `make prod-check` retorna exit `0`.
 3. Nenhum novo uso de `--ignore-platform-reqs` fora do baseline de 2 ocorrências do estágio `vendor` do `Dockerfile`.
 4. Todo pacote com advisory ou abandonado no `composer audit --locked` está registrado na seção **Exceções de auditoria justificadas**.
-5. `DOS-016` continua sem homologação: `ETP-010` não inicia sem aceite formal da matriz (risco do plano).
+5. `DOS-016` continua sem homologação: `ETP-011` não inicia sem aceite formal da matriz (risco do plano).
 
 ### Critério de saída por salto
 
 | Salto | Critério de saída verde | Evidência obrigatória |
 |---|---|---|
-| `ETP-010` (linha intermediária) | Aplicação sobe e suíte P1/P2 verde na linha intermediária escolhida pela matriz; bloqueios remanescentes documentados. | `composer validate --strict`, `php artisan about`, `make test`, `make prod-check`. |
-| `ETP-011` (Laravel 13 / PHP 8.5) | `composer why-not laravel/framework 13` vazio; `composer prohibits php 8.5` vazio; `composer audit --locked` sem advisory em dependência direta e sem pacote abandonado; `make test` e `make prod-check` verdes. | `composer why-not laravel/framework 13`, `composer prohibits php 8.5`, `composer audit --locked`, `composer validate --strict`, `make test`, `make prod-check`. |
-| `ETP-012` / `ETP-013` | Dependências diretas restantes na última patch da major compatível, sem `dev-master` não congelado e sem `--ignore-platform-reqs`. | `composer show`, `composer validate --strict`, `make prod-check`; atualização desta matriz. |
+| `ETP-010` (linha intermediária) | Aplicação sobe em Laravel 10.50.5 / PHP 8.1 com rotas, middleware, CSRF, CORS, sessão, fila e console; suíte P1/P2 verde; bloqueios remanescentes documentados. **Status: verde.** | `composer validate --strict`, `php artisan route:list`, `php artisan about`, `make test`, `make prod-check`. |
+| `ETP-011` (Laravel 13) | `composer why-not laravel/framework 13` vazio; `composer prohibits php 8.5` vazio; `composer audit --locked` sem advisory em dependência direta e sem pacote abandonado; `make test` e `make prod-check` verdes. | `composer why-not laravel/framework 13`, `composer prohibits php 8.5`, `composer audit --locked`, `composer validate --strict`, `make test`, `make prod-check`. |
+| `ETP-012` / `ETP-013` | Dependências diretas restantes na última patch da major compatível, sem `dev-master` não congelado e sem `--ignore-platform-reqs`; PHP 8.5 final. | `docker build`, `php -v`, `composer check-platform-reqs`, `composer show`, `composer validate --strict`, `make prod-check`; atualização desta matriz. |
 
-Enquanto o critério de saída de um salto não estiver verde, o salto seguinte permanece bloqueado (`CTN-001`). A `ETP-006` já fixou `uspdev/replicado` e `uspdev/senhaunica-socialite` por tag; as demais mudanças de árvore pertencem a `ETP-007` (tema), `ETP-010` e `ETP-011`.
+Enquanto o critério de saída de um salto não estiver verde, o salto seguinte permanece bloqueado (`CTN-001`). A `ETP-010` registra a linha intermediária verde; `ETP-011` permanece bloqueada até o aceite formal da matriz e a correção dos advisories acima.

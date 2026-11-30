@@ -30,7 +30,7 @@ O tema **não recebe patches** nesta política e **não é declarado compatível
 
 O fork não publica tags. Por isso o congelamento usa o **commit exato** do fork, declarado em um repositório Composer do tipo `package` (`composer.json:68-109`) com `version` `2022.11.28` (`composer.json:73`), `source` e `dist` apontando para o commit `ea1b3df76a84602f631dc1c77221f48759618b88` (`composer.json:79-88`). O rótulo `2022.11.28` é apenas a identificação determinística do congelamento, não uma declaração de release do upstream.
 
-A constraint `>=2022.11.28 <2022.11.29` é uma janela fechada que admite somente esse congelamento e evita o aviso de constraint exata sob `composer validate --strict`. O `composer.lock` complementa a fixação com o commit exato (`composer.lock:6543-6553`) e o `content-hash` atualizado (`composer.lock:7`), de modo que `composer install` não resolve `dev-master` nem flutua para outro commit.
+A constraint `>=2022.11.28 <2022.11.29` é uma janela fechada que admite somente esse congelamento e evita o aviso de constraint exata sob `composer validate --strict`. O `composer.lock` complementa a fixação com o commit exato (`composer.lock:6869-6890`) e o `content-hash` atualizado (`composer.lock:7`), de modo que `composer install` não resolve `dev-master` nem flutua para outro commit.
 
 ## 3. Por que o congelamento é determinístico
 

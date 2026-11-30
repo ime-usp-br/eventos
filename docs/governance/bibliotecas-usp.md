@@ -16,7 +16,7 @@ Este registro cobre as bibliotecas institucionais `uspdev` mantidas pela comunid
 - `uspdev/replicado` — acesso aos dados do Replicado USP;
 - `uspdev/senhaunica-socialite` — autenticação via Senha Única USP.
 
-O tema `uspdev/laravel-usp-theme` permanece em `dev-master` como exceção transitória e **não** é coberto por este registro; o congelamento determinístico do tema é critério da etapa `ETP-007`, que depende de `ETP-006`.
+O tema `uspdev/laravel-usp-theme` **não** é coberto por este registro; ele foi congelado na referência determinística `2022.11.28` pela etapa `ETP-007` e está documentado em `docs/governance/tema-usp-congelado.md`.
 
 ## 2. Ownership
 
@@ -32,10 +32,10 @@ O owner técnico é responsável por acompanhar advisories, decidir a atualizaç
 
 | Biblioteca | Tag fixada | Constraint no `composer.json` | Commit no `composer.lock` | Licença | Owner |
 |---|---|---|---|---|---|
-| `uspdev/replicado` | `1.15.0` | `>=1.15.0 <1.15.1` | `440312a8d28bdefe64be57e49fa5b6b37fa3ddb3` | GPL-2.0-or-later | Equipe de Desenvolvimento do Eventos IME |
-| `uspdev/senhaunica-socialite` | `4.3.3` | `>=4.3.3 <4.3.4` | `857a913d047c79406084af4efa21852d70efb84c` | GPL-2.0-or-later | Equipe de Desenvolvimento do Eventos IME |
+| `uspdev/replicado` | `1.28.9` | `>=1.28.9 <1.28.10` | `aac9710f830fe2e58ccd0e720891a48ee5510378` | GPL-2.0-or-later | Equipe de Desenvolvimento do Eventos IME |
+| `uspdev/senhaunica-socialite` | `4.5.13` | `>=4.5.13 <4.5.14` | `993e9fc71b39f7d3760edf9207bcb7f6f2b0f19c` | GPL-2.0-or-later | Equipe de Desenvolvimento do Eventos IME |
 
-As constraints são janelas fechadas em um único release (`>=1.15.0 <1.15.1` e `>=4.3.3 <4.3.4`). Elas admitem somente a tag registrada, mas evitam o aviso de constraint exata que faria `composer validate --strict` retornar exit code diferente de zero. O `composer.lock` complementa a fixação com o commit exato e é a referência usada pelo build (`composer install`), de modo que a instalação não resolve `dev-master` nem flutua para outra tag.
+As constraints são janelas fechadas em um único release (`>=1.28.9 <1.28.10` e `>=4.5.13 <4.5.14`). Elas admitem somente a tag registrada, mas evitam o aviso de constraint exata que faria `composer validate --strict` retornar exit code diferente de zero. O `composer.lock` complementa a fixação com o commit exato e é a referência usada pelo build (`composer install`), de modo que a instalação não resolve `dev-master` nem flutua para outra tag. A atualização de `1.15.0`/`4.3.3` para `1.28.9`/`4.5.13` ocorreu em `ETP-010`, junto com o salto intermediário para Laravel 10.50.5; as tags anteriores não são compatíveis com Illuminate 10.
 
 O `Dockerfile` (`Dockerfile:25-48`) executa `composer install` a partir do `composer.json` e do `composer.lock`; alteração de tag exige atualização dos dois arquivos e deste registro.
 
@@ -51,8 +51,8 @@ A revisão é trimestral e deve ocorrer até a data registrada na tabela abaixo.
 
 | Biblioteca | Última revisão | Próxima revisão | Advisories observados em 2026-11-29 | Ação corretiva |
 |---|---|---|---|---|
-| `uspdev/replicado` | 2026-11-29 | 2027-02-28 | Nenhum advisory no `composer audit --locked` | Atualização de major/tag é decidida em `ETP-011`, conforme `docs/upgrade/matriz-dependencias.md` |
-| `uspdev/senhaunica-socialite` | 2026-11-29 | 2027-02-28 | Nenhum advisory no `composer audit --locked` | Atualização de major/tag é decidida em `ETP-011`, conforme `docs/upgrade/matriz-dependencias.md` |
+| `uspdev/replicado` | 2026-11-29 | 2027-02-28 | Nenhum advisory no `composer audit --locked` | Atualizada para `1.28.9` em `ETP-010`; reavaliar compatibilidade final em `ETP-011` |
+| `uspdev/senhaunica-socialite` | 2026-11-29 | 2027-02-28 | Nenhum advisory no `composer audit --locked` | Atualizada para `4.5.13` em `ETP-010`; reavaliar transitivos (socialite/manager/spatie) em `ETP-011` |
 
 Advisory crítico ou de exploração conhecida é triado imediatamente, sem esperar a janela trimestral. A correção pode ser uma atualização de patch dentro da janela fixada, uma nova tag registrada neste documento ou, quando a compatibilidade impedir a correção imediata, o risco é registrado na matriz de dependências com etapa corretiva e justificativa.
 
@@ -70,10 +70,10 @@ Não é permitido voltar a `dev-master` ou a referência móvel para essas duas 
 
 ## 6. Evidência e verificação
 
-- `composer.json` fixa `uspdev/replicado` em `>=1.15.0 <1.15.1` e `uspdev/senhaunica-socialite` em `>=4.3.3 <4.3.4`.
-- `composer.lock` resolve as tags `1.15.0` e `4.3.3` nos commits registrados na Seção 3.
+- `composer.json` fixa `uspdev/replicado` em `>=1.28.9 <1.28.10` e `uspdev/senhaunica-socialite` em `>=4.5.13 <4.5.14`.
+- `composer.lock` resolve as tags `1.28.9` e `4.5.13` nos commits registrados na Seção 3.
 - `composer validate --strict` retorna exit code `0` com as constraints por janela.
-- `composer show uspdev/replicado` e `composer show uspdev/senhaunica-socialite` exibem as tags `1.15.0` e `4.3.3`.
+- `composer show uspdev/replicado` e `composer show uspdev/senhaunica-socialite` exibem as tags `1.28.9` e `4.5.13`.
 - `! grep -E '"(uspdev/replicado|uspdev/senhaunica-socialite)":\s*"dev-master' composer.json` retorna exit code `0`.
 - `make test` executa a suíte real em `docker-compose.test.yml` com a árvore fixada.
 
@@ -84,3 +84,4 @@ A evidência da execução de `ETP-006` fica em `docs/auditoria/consolidado/exec
 | Data | Tag `uspdev/replicado` | Tag `uspdev/senhaunica-socialite` | Evento |
 |---|---|---|---|
 | 2026-11-29 | `1.15.0` | `4.3.3` | Criação deste registro e pinagem por tag na etapa `ETP-006` do Ciclo 01. |
+| 2026-11-29 | `1.28.9` | `4.5.13` | Atualização da linha intermediária Laravel 10.50.5 na etapa `ETP-010` do Ciclo 01. |

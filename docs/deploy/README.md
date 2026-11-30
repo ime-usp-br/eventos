@@ -535,8 +535,9 @@ make prod-check
   cada advisory ou pacote abandonado.
 
 O runtime atual da imagem é PHP 8.1 (`Dockerfile`), e o framework travado no
-lock é Laravel `v8.83.26`. A atualização para PHP 8.5/Laravel 13 é faseada e
-documentada em [`docs/upgrade/README.md`](../upgrade/README.md).
+lock é Laravel `v10.50.5` (linha intermediária). A atualização para PHP
+8.5/Laravel 13 é faseada e documentada em
+[`docs/upgrade/README.md`](../upgrade/README.md).
 
 ### 16.2 O que `make prod-check` não valida
 

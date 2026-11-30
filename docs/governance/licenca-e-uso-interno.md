@@ -23,12 +23,12 @@ A árvore de dependências resolve pacotes GPL, diretos e transitivos. A tabela 
 
 | Pacote | Versão observada | Licença | Tipo | Uso no sistema |
 |---|---|---|---|---|
-| `uspdev/laravel-usp-theme` | `dev-master` | GPL-2.0-or-later | direta | Layout e identidade visual institucional |
-| `uspdev/replicado` | `1.15.0` | GPL-2.0-or-later | direta | Integração com o Replicado USP |
-| `uspdev/senhaunica-socialite` | `4.3.3` | GPL-2.0-or-later | direta | Autenticação Senha Única USP |
-| `uspdev/cache` | `0.7.3` | GPL-3.0-or-later | transitiva | Cache das consultas ao Replicado |
-| `nette/schema` | `v1.2.3` | BSD-3-Clause / GPL-2.0-only / GPL-3.0-only | transitiva | Dependência transitiva (dupla licença) |
-| `nette/utils` | `v3.2.8` | BSD-3-Clause / GPL-2.0-only / GPL-3.0-only | transitiva | Dependência transitiva (dupla licença) |
+| `uspdev/laravel-usp-theme` | `2022.11.28` | GPL-2.0-or-later | direta | Layout e identidade visual institucional |
+| `uspdev/replicado` | `1.28.9` | GPL-2.0-or-later | direta | Integração com o Replicado USP |
+| `uspdev/senhaunica-socialite` | `4.5.13` | GPL-2.0-or-later | direta | Autenticação Senha Única USP |
+| `uspdev/cache` | `1.1.0` | GPL-3.0-or-later | transitiva | Cache das consultas ao Replicado |
+| `nette/schema` | `v1.4.0` | BSD-3-Clause / GPL-2.0-only / GPL-3.0-only | transitiva | Dependência transitiva (dupla licença) |
+| `nette/utils` | `v4.0.11` | BSD-3-Clause / GPL-2.0-only / GPL-3.0-only | transitiva | Dependência transitiva (dupla licença) |
 
 Para `nette/schema` e `nette/utils`, a licença BSD-3-Clause é a alternativa aplicável; os termos GPL constam apenas como opção do pacote.
 
