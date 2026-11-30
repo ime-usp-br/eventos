@@ -50,7 +50,11 @@ class RegistrationController extends Controller
             abort(403);
         }
 
-        return view("registration.create", compact("evento"));
+        $html = view("registration.create", compact("evento"))->render();
+
+        Session::forget("_old_input");
+
+        return response($html);
     }
 
     /**
