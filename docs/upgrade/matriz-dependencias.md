@@ -4,7 +4,7 @@
 - **Ciclo:** 01
 - **Fonte do baseline:** `composer.json`, `composer.lock`, `Dockerfile`, `docker/php/*` e `docker/freetds.conf` no estado do repositório após a execução de `ETP-013`.
 - **Normativa aplicada:** `RGN-001`, `RGN-002`, `DTC-001`, `CTN-001`, `CTN-002`, `INV-001`, `INV-002`.
-- **Limite de governança:** `DOS-016` continua **sem homologação**. Esta matriz é evidência técnica do fechamento de `ETP-013`; não substitui a homologação formal nem autoriza substituições fora do que `RGN-002` define.
+- **Limite de governança:** `DOS-016` continua **sem homologação**. Esta matriz é evidência técnica do fechamento de `ETP-013`; não substitui a homologação formal nem autoriza substituições fora do que `RGN-002` define. O escopo efetivo do ciclo e a comprovação da exclusão de `DOS-016`/`DOS-029` estão em `docs/upgrade/escopo-e-exclusoes.md` e são verificados por `make verify-scope` (`ETP-034`).
 
 ## Baseline de runtime e framework
 
@@ -258,3 +258,21 @@ Nenhuma. O `composer audit --locked` da ETP-011 não reporta advisory nem pacote
 | `ETP-013` (PHP 8.5 final) | Dependências diretas na última patch da major compatível, sem `dev-master` não congelado e sem desligar a verificação de plataforma; runtime `php:8.5-fpm-bookworm` (`8.5.13`) com a mesma matriz de extensões; `composer check-platform-reqs` verde no build; `laravel/framework v13.44.1`; `make test` e `make prod-check` verdes. **Status: verde.** | `docker build -t eventos-app:php85 .`, `docker run --rm --entrypoint php eventos-app:php85 -v`, `docker run --rm --entrypoint php eventos-app:php85 artisan about`, `composer check-platform-reqs` (no build), `composer show laravel/framework`, `composer validate --strict`, `make test`, `make prod-check`; seção **Matriz de extensões do runtime PHP 8.5**. |
 
 Enquanto o critério de saída de um salto não estiver verde, o salto seguinte permanece bloqueado (`CTN-001`). A `ETP-011` registra o salto para Laravel 13 verde; a `ETP-012` registra a matriz de extensões em PHP 8.4 verde; a `ETP-013` fecha o runtime final em PHP 8.5 (`8.5.13`) com Laravel `v13.44.1`, extensões revalidadas e verificação de plataforma fail-closed.
+
+## Escopo, exclusões e verificação final (`ETP-034`)
+
+Esta matriz é evidência técnica de `DOS-001`, `DOS-016` (sem homologação) e das dependências diretas. A verificação final do ciclo é feita por:
+
+```sh
+make verify-scope
+```
+
+O alvo executa `scripts/verify-scope.sh`, que confere:
+
+1. a existência e o conteúdo de `docs/upgrade/escopo-e-exclusoes.md` (23 `DOS` implementados e 14 pendentes);
+2. todos os artefatos obrigatórios dos 23 `DOS` implementados;
+3. `DOS-016`/`DOS-029` ainda sem homologação na NORMATIVA e na deliberação;
+4. o estado (a) ou (b) da `ETP-033`, exigindo a pendência do NPM rastreada em `docs/deploy/README.md` e no documento de escopo quando o estado (b) estiver vigente;
+5. `make prod-check`, `composer audit --locked` e `make test`.
+
+`DOS-016` continua sem homologação; nenhuma linha desta matriz autoriza substituições fora de `RGN-002` nem converte a evidência técnica em regra vigente.

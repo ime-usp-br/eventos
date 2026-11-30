@@ -19,7 +19,7 @@ COMPOSE_PROJECT_NAME ?= eventos-local
 TEST_PROJECT_NAME ?= eventos-test
 WEB_PORT ?= 80
 
-.PHONY: help up down migrate seed test logs ps health headers-check config prod-check deps-baseline shell db-check backup-db restore-db backup-storage restore-storage
+.PHONY: help up down migrate seed test logs ps health headers-check config prod-check verify-scope deps-baseline shell db-check backup-db restore-db backup-storage restore-storage
 
 .DEFAULT_GOAL := help
 
@@ -38,6 +38,7 @@ help:
 		'  headers-check valida CSP/HSTS e demais cabeçalhos do proxy (ETP-033)' \
 		'  config        valida docker compose config (deploy e test)' \
 		'  prod-check    valida o contrato de deploy no repositório' \
+		'  verify-scope  gate final do ciclo (escopo, exclusões e regressão global)' \
 		'  deps-baseline registra a evidência de dependências do upgrade' \
 		'  shell         shell no container app' \
 		'  db-check      valida conexão com o banco externo' \
@@ -105,6 +106,9 @@ config:
 
 prod-check:
 	sh scripts/prod-check.sh
+
+verify-scope:
+	sh scripts/verify-scope.sh
 
 deps-baseline:
 	@printf '== composer why-not laravel/framework 13.* ==\n'; \
