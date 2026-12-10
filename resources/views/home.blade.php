@@ -30,7 +30,7 @@
 
             @foreach($eventos as $evento)
               <tr data-toggle="collapse"  class="accordion-toggle" data-target="{{ '#collapse-evento'.$evento->id }}">
-                <td style="vertical-align: middle;">{!! $evento->titulo !!}</td>
+                <td style="vertical-align: middle;">{{ $evento->titulo }}</td>
                 <td class="d-none d-sm-table-cell">{{ $evento->nomeOrganizador }}</td>
                 <td style="vertical-align: middle;text-align: center;">{{ $evento->tipo->nome }}</td>
                 <td style="vertical-align: middle;text-align: center;">{{ $evento->dataInicial . ( $evento->dataFinal ? " à " . $evento->dataFinal : "") }}</td>
@@ -88,7 +88,7 @@
                             </div>
 
                             <div class="custom-form-group">
-                                <label for="descricao">Descrição:</label> {!! $evento->descricao !!}
+                                <label for="descricao">Descrição:</label> {!! \App\Services\HtmlSanitizer::sanitize($evento->descricao) !!}
                             </div>
 
                             <div class="custom-form-group">

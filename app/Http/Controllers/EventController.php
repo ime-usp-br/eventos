@@ -19,6 +19,7 @@ use App\Models\Attachment;
 use App\Models\User;
 use App\Models\Location;
 use App\Models\Kind;
+use App\Services\HtmlSanitizer;
 use Carbon\Carbon;
 use Auth;
 
@@ -135,6 +136,8 @@ class EventController extends Controller
 
         $validated = $request->validated();
 
+        $validated['descricao'] = HtmlSanitizer::sanitize($validated['descricao'] ?? '');
+
         unset($validated['cadastradorID']);
         $validated['cadastradorID'] = Auth::id();
 
@@ -250,6 +253,9 @@ class EventController extends Controller
         }
 
         $validated = $request->validated();
+
+        $validated['descricao'] = HtmlSanitizer::sanitize($validated['descricao'] ?? '');
+
         unset($validated['cadastradorID']);
         $validated['exigeInscricao'] = isset($validated['exigeInscricao']) ? 1 : 0;
         $validated['gratuito'] = isset($validated['gratuito']) ? 1 : 0;

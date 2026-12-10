@@ -74,7 +74,7 @@
                     </div>
 
                     <div class="custom-form-group">
-                        <label for="descricao">Descrição:</label> {!! $evento->descricao !!}
+                        <label for="descricao">Descrição:</label> {!! \App\Services\HtmlSanitizer::sanitize($evento->descricao) !!}
                     </div>
                 </div>
             </div>
