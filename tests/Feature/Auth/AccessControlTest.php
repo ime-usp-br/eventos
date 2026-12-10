@@ -81,6 +81,21 @@ class AccessControlTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_unprivileged_user_is_forbidden_on_declarative_destructive_resource_routes()
+    {
+        $user = UserFactory::new()->create();
+        $target = UserFactory::new()->create();
+        $event = EventFactory::new()->create(['cadastradorID' => $target->id]);
+
+        $this->actingAs($user)->get(route('users.edit', $target))->assertForbidden();
+        $this->actingAs($user)->patch(route('users.update', $target), [])->assertForbidden();
+        $this->actingAs($user)->delete(route('users.destroy', $target))->assertForbidden();
+        $this->actingAs($user)->get(route('users.loginas'))->assertForbidden();
+
+        $this->actingAs($user)->patch(route('events.update', $event), [])->assertForbidden();
+        $this->actingAs($user)->delete(route('events.destroy', $event))->assertForbidden();
+    }
+
     public function test_administrator_role_can_access_defenses_and_user_management()
     {
         $user = UserFactory::new()->create();

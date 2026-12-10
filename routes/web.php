@@ -33,19 +33,83 @@ Route::get('/proximos-eventos', function () {
     return view('propagation.events');
 })->name("proximos-eventos");
 
-Route::get('/users/loginas', [UserController::class, 'loginas'])->name("users.loginas");
-Route::resource("users", UserController::class);
-
+/*
+|--------------------------------------------------------------------------
+| Gestão de usuários — autenticação e política declarativa
+|--------------------------------------------------------------------------
+*/
 Route::middleware('auth')->group(function () {
+    Route::get('/users/loginas', [UserController::class, 'loginas'])
+        ->name("users.loginas")
+        ->middleware('can:impersonate,App\Models\User');
+
+    Route::get('/users', [UserController::class, 'index'])
+        ->name('users.index')
+        ->middleware('can:viewAny,App\Models\User');
+    Route::get('/users/create', [UserController::class, 'create'])
+        ->name('users.create')
+        ->middleware('can:viewAny,App\Models\User');
+    Route::post('/users', [UserController::class, 'store'])
+        ->name('users.store')
+        ->middleware('can:viewAny,App\Models\User');
+    Route::get('/users/{user}', [UserController::class, 'show'])
+        ->name('users.show')
+        ->middleware('can:view,user');
+    Route::get('/users/{user}/edit', [UserController::class, 'edit'])
+        ->name('users.edit')
+        ->middleware('can:update,user');
+    Route::patch('/users/{user}', [UserController::class, 'update'])
+        ->name('users.update')
+        ->middleware('can:update,user');
+    Route::put('/users/{user}', [UserController::class, 'update'])
+        ->middleware('can:update,user');
+    Route::delete('/users/{user}', [UserController::class, 'destroy'])
+        ->name('users.destroy')
+        ->middleware('can:delete,user');
+
     Route::get('/roles/assignments', [UserController::class, 'roleAssignments'])
         ->name('role-assignments.index');
     Route::post('/roles/assignments/{assignment}/contest', [UserController::class, 'contestRoleAssignment'])
         ->name('role-assignments.contest');
 });
 
-Route::put("/events/validate/{event}", [EventController::class, "aprovar"])->name("events.validate");
-Route::put("/events/invalidate/{event}", [EventController::class, "desaprovar"])->name("events.invalidate");
-Route::resource("events", EventController::class);
+/*
+|--------------------------------------------------------------------------
+| Eventos e moderação — autenticação e política declarativa
+|--------------------------------------------------------------------------
+*/
+Route::put("/events/validate/{event}", [EventController::class, "aprovar"])
+    ->name("events.validate")
+    ->middleware('can:moderate,event');
+Route::put("/events/invalidate/{event}", [EventController::class, "desaprovar"])
+    ->name("events.invalidate")
+    ->middleware('can:moderate,event');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/events', [EventController::class, 'index'])
+        ->name('events.index')
+        ->middleware('can:viewAny,App\Models\Event');
+    Route::get('/events/create', [EventController::class, 'create'])
+        ->name('events.create')
+        ->middleware('can:create,App\Models\Event');
+    Route::post('/events', [EventController::class, 'store'])
+        ->name('events.store')
+        ->middleware('can:create,App\Models\Event');
+    Route::get('/events/{event}/edit', [EventController::class, 'edit'])
+        ->name('events.edit')
+        ->middleware('can:update,event');
+    Route::patch('/events/{event}', [EventController::class, 'update'])
+        ->name('events.update')
+        ->middleware('can:update,event');
+    Route::put('/events/{event}', [EventController::class, 'update'])
+        ->middleware('can:update,event');
+    Route::delete('/events/{event}', [EventController::class, 'destroy'])
+        ->name('events.destroy')
+        ->middleware('can:delete,event');
+});
+
+// Acesso público por link assinado ou sessão de moderação é validado no controlador.
+Route::get('/events/{event}', [EventController::class, 'show'])->name('events.show');
 
 Route::get("/attachment/download/{attachment}",[AttachmentController::class, "download"])->name("attachments.download");
 Route::delete("/attachment/{attachment}",[AttachmentController::class, "destroy"])->name("attachments.destroy");
@@ -53,14 +117,60 @@ Route::delete("/attachment/{attachment}",[AttachmentController::class, "destroy"
 Route::get("/api/eventos", [ApiController::class, "getAllEvents"]);
 Route::get("/api/defesas", [ApiController::class, "getAllDefenses"]);
 
-Route::get("/defenses/import",[DefenseController::class, "importFromReplicado"])->name("defenses.import");
-Route::resource("defenses", DefenseController::class);
+/*
+|--------------------------------------------------------------------------
+| Defesas — autenticação e política declarativa
+|--------------------------------------------------------------------------
+*/
+Route::get("/defenses/import",[DefenseController::class, "importFromReplicado"])
+    ->name("defenses.import")
+    ->middleware(['auth', 'can:import,App\Models\Defense']);
 
+Route::middleware('auth')->group(function () {
+    Route::get('/defenses', [DefenseController::class, 'index'])
+        ->name('defenses.index')
+        ->middleware('can:viewAny,App\Models\Defense');
+    Route::get('/defenses/create', [DefenseController::class, 'create'])
+        ->name('defenses.create')
+        ->middleware('can:viewAny,App\Models\Defense');
+    Route::post('/defenses', [DefenseController::class, 'store'])
+        ->name('defenses.store')
+        ->middleware('can:viewAny,App\Models\Defense');
+    Route::get('/defenses/{defense}', [DefenseController::class, 'show'])
+        ->name('defenses.show')
+        ->middleware('can:view,defense');
+    Route::get('/defenses/{defense}/edit', [DefenseController::class, 'edit'])
+        ->name('defenses.edit')
+        ->middleware('can:update,defense');
+    Route::patch('/defenses/{defense}', [DefenseController::class, 'update'])
+        ->name('defenses.update')
+        ->middleware('can:update,defense');
+    Route::put('/defenses/{defense}', [DefenseController::class, 'update'])
+        ->middleware('can:update,defense');
+    Route::delete('/defenses/{defense}', [DefenseController::class, 'destroy'])
+        ->name('defenses.destroy')
+        ->middleware('can:delete,defense');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Inscrições — fluxo público e gestão declarativa
+|--------------------------------------------------------------------------
+*/
 Route::get("/inscricao/{slug}", [RegistrationController::class, "create"])->name("registration.create");
 Route::post("/inscricao/{slug}", [RegistrationController::class, "store"])->name("registration.store");
-Route::get("/events/{event}/subscriptions", [RegistrationController::class, "index"])->name("registration.index");
-Route::get("/subscription/{registration}", [RegistrationController::class, "show"])->name("registration.show");
-Route::delete("/subscription/{registration}", [RegistrationController::class, "destroy"])->name("registration.destroy");
+
+Route::middleware('auth')->group(function () {
+    Route::get("/events/{event}/subscriptions", [RegistrationController::class, "index"])
+        ->name("registration.index")
+        ->middleware('can:viewRegistrations,event');
+    Route::get("/subscription/{registration}", [RegistrationController::class, "show"])
+        ->name("registration.show")
+        ->middleware('can:view,registration');
+    Route::delete("/subscription/{registration}", [RegistrationController::class, "destroy"])
+        ->name("registration.destroy")
+        ->middleware('can:delete,registration');
+});
 
 Route::get("/tv/defesas", [TVController::class, "defesas"]);
 

@@ -2,6 +2,14 @@
 
 namespace App\Providers;
 
+use App\Models\Defense;
+use App\Models\Event;
+use App\Models\Registration;
+use App\Models\User;
+use App\Policies\DefensePolicy;
+use App\Policies\EventPolicy;
+use App\Policies\RegistrationPolicy;
+use App\Policies\UserPolicy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Gate;
 use Spatie\Permission\Exceptions\PermissionDoesNotExist;
@@ -14,7 +22,10 @@ class AuthServiceProvider extends ServiceProvider
      * @var array<class-string, class-string>
      */
     protected $policies = [
-        // 'App\Models\Model' => 'App\Policies\ModelPolicy',
+        Event::class => EventPolicy::class,
+        Defense::class => DefensePolicy::class,
+        Registration::class => RegistrationPolicy::class,
+        User::class => UserPolicy::class,
     ];
 
     /**
