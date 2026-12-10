@@ -13,6 +13,7 @@ use App\Models\Thesis;
 use App\Models\User;
 use App\Services\Privacy\PrivacyDatabaseAdapter;
 use App\Services\Privacy\PrivacyLogAdapter;
+use App\Services\Privacy\PrivacyQuarantineManager;
 use App\Services\Privacy\PrivacyQueueAdapter;
 use App\Services\Privacy\PrivacyStorageAdapter;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +28,7 @@ class DataSubjectRequestService
         private PrivacyStorageAdapter $storage,
         private PrivacyLogAdapter $logs,
         private PrivacyQueueAdapter $queues,
+        private PrivacyQuarantineManager $quarantine,
     ) {
     }
 
@@ -113,18 +115,55 @@ class DataSubjectRequestService
             'notes' => $notes,
         ]);
 
+        $reference = $this->quarantine->referenceForRequest($request->id);
+
         try {
-            $result = $this->db->transaction(
-                fn (): array => $this->performDeletion($subject, false, $operator, $requestType, $request->id)
-            );
+            $this->quarantine->begin($reference, [
+                'request_id' => $request->id,
+                'request_type' => $requestType,
+                'subject_type' => $subject['type'],
+                'subject_id' => (string) $subject['id'],
+                'operator' => $operator,
+                'scope' => config('privacy.dsar.scope'),
+            ]);
         } catch (Throwable $exception) {
             $this->recordFailure($request, $subject, $operator, $exception);
 
             throw new RuntimeException(
-                'Falha ao atender o pedido destrutivo; estado registrado como failed: '.$exception->getMessage(),
+                'Falha ao registrar a intenção do pedido destrutivo; estado registrado como failed: '.$exception->getMessage(),
                 0,
                 $exception
             );
+        }
+
+        try {
+            $result = $this->runDestructiveTransaction($reference, $request, $subject, $operator, $requestType);
+        } catch (Throwable $exception) {
+            $rollbackError = $this->safeRollback($reference, [
+                'error' => $exception->getMessage(),
+                'request_id' => $request->id,
+            ]);
+
+            $this->recordFailure($request, $subject, $operator, $exception);
+
+            $suffix = $rollbackError !== null
+                ? ' (falha adicional ao reverter a quarentena: '.$rollbackError->getMessage().')'
+                : '';
+
+            throw new RuntimeException(
+                'Falha ao atender o pedido destrutivo; estado registrado como failed: '.$exception->getMessage().$suffix,
+                0,
+                $exception
+            );
+        }
+
+        try {
+            $this->quarantine->reconcile($reference, [
+                'request_id' => $request->id,
+                'result' => $result,
+            ]);
+        } catch (Throwable $reconcileException) {
+            $this->recordReconciliationPending($request, $subject, $operator, $result, $reconcileException);
         }
 
         $export = [
@@ -165,6 +204,159 @@ class DataSubjectRequestService
         );
 
         return $this->result($subject, $requestType, $receivedAt, $dueAt, $export, $request, $relative, false, $result);
+    }
+
+    /**
+     * Executa a transação destrutiva reavaliando e estagiando os candidatos a
+     * cada tentativa. Se um anexo aparecer entre o staging e a transação, a
+     * verificação dentro da transação aborta antes de qualquer remoção e o
+     * laço reexecuta o staging do novo caminho.
+     *
+     * @param array{type:string,id:int,model:Model} $subject
+     * @return array<string,mixed>
+     */
+    private function runDestructiveTransaction(
+        string $reference,
+        DataSubjectRequest $request,
+        array $subject,
+        string $operator,
+        string $requestType
+    ): array {
+        $attempts = 0;
+        $maxAttempts = 3;
+
+        while (true) {
+            $attempts++;
+
+            $this->quarantine->stageFiles($reference, $this->candidateFilesFor($subject));
+            $this->quarantine->stageLogFiles($reference, $this->logFilesContaining($this->identifiers($subject)));
+
+            try {
+                return $this->db->transaction(function () use ($reference, $request, $subject, $operator, $requestType): array {
+                    $this->assertCandidatesStaged($reference, $this->candidateFilesFor($subject));
+
+                    return $this->performDeletion($subject, false, $operator, $requestType, $request->id);
+                });
+            } catch (StaleQuarantineCandidatesException $exception) {
+                if ($attempts >= $maxAttempts) {
+                    throw new RuntimeException(
+                        'Anexos do titular mudaram durante a quarentena após '.$attempts.' tentativas: '
+                        .implode(', ', $exception->paths()),
+                        0,
+                        $exception
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * Garante que todo anexo que será apagado está copiado na quarentena.
+     *
+     * Candidatos ausentes no disco são ignorados de propósito: dados legados
+     * podem referenciar arquivos já removidos, e isso não é uma corrida entre
+     * o staging e a transação. A divergência só é sinalizada quando um arquivo
+     * que existe no disco ainda não foi copiado, preservando a detecção real.
+     *
+     * @param array<int,string> $candidates
+     */
+    private function assertCandidatesStaged(string $reference, array $candidates): void
+    {
+        $stageable = $this->quarantine->stageablePaths($candidates);
+
+        if ($stageable === []) {
+            return;
+        }
+
+        $missing = array_values(array_diff($stageable, $this->quarantine->stagedFiles($reference)));
+
+        if ($missing !== []) {
+            throw new StaleQuarantineCandidatesException($missing);
+        }
+    }
+
+    /**
+     * Reverte a quarentena sem mascarar a falha original quando o storage
+     * também falha na restauração.
+     *
+     * @param array<string,mixed> $effects
+     */
+    private function safeRollback(string $reference, array $effects): ?Throwable
+    {
+        try {
+            if ($this->quarantine->manifest($reference) !== null) {
+                $this->quarantine->rollback($reference, $effects);
+            }
+
+            return null;
+        } catch (Throwable $exception) {
+            return $exception;
+        }
+    }
+
+    /**
+     * Registra auditoria de reconciliação pendente quando o commit já ocorreu
+     * mas o manifesto não pôde ser congelado, evitando pedido preso em
+     * "processing".
+     *
+     * @param array{type:string,id:int,model:Model} $subject
+     * @param array<string,mixed> $result
+     */
+    private function recordReconciliationPending(
+        DataSubjectRequest $request,
+        array $subject,
+        string $operator,
+        array $result,
+        Throwable $exception
+    ): void {
+        try {
+            $this->db->createAuditLog([
+                'data_subject_request_id' => $request->id,
+                'action' => $request->request_type === 'anonymization' ? 'dsar_anonymize' : 'dsar_delete',
+                'entity' => 'dsar',
+                'subject_type' => $subject['type'],
+                'subject_id' => (string) $subject['id'],
+                'operator' => $operator,
+                'result' => 'reconcile_pending',
+                'scope' => config('privacy.dsar.scope'),
+                'details' => [
+                    'error' => $exception->getMessage(),
+                    'effects' => $result,
+                ],
+                'occurred_at' => now(),
+            ]);
+        } catch (Throwable) {
+            // Falha de auditoria não deve impedir a conclusão já commitada.
+        }
+    }
+
+    /**
+     * Lista arquivos de log locais que contenham algum dos identificadores.
+     *
+     * @param array<int,string> $needles
+     * @return array<int,string>
+     */
+    private function logFilesContaining(array $needles): array
+    {
+        $matches = [];
+
+        foreach (glob(storage_path('logs').'/*.log') ?: [] as $file) {
+            $contents = @file_get_contents($file);
+
+            if ($contents === false) {
+                continue;
+            }
+
+            foreach ($needles as $needle) {
+                if ($needle !== '' && mb_stripos($contents, $needle) !== false) {
+                    $matches[] = $file;
+
+                    break;
+                }
+            }
+        }
+
+        return $matches;
     }
 
     /**
@@ -356,6 +548,63 @@ class DataSubjectRequestService
         }
 
         return $this->db->registrationsByEmail($email);
+    }
+
+    /**
+     * Arquivos que podem ser apagados pela exclusão/anonimização e precisam ser
+     * colocados em quarentena antes da transação de banco.
+     *
+     * @param array{type:string,id:int,model:Model} $subject
+     * @return array<int,string>
+     */
+    private function candidateFilesFor(array $subject): array
+    {
+        $model = $subject['model'];
+        $needles = $this->identifiers($subject);
+
+        if ($model instanceof Registration) {
+            $registrations = $this->registrationsWithEmail($model);
+        } elseif ($model instanceof User) {
+            $email = trim((string) $model->email);
+            $registrations = $email === '' ? collect() : $this->db->registrationsByEmail($email);
+        } else {
+            return [];
+        }
+
+        $paths = [];
+
+        foreach ($registrations as $registration) {
+            if (! $registration->eventoID) {
+                continue;
+            }
+
+            foreach ($this->db->attachmentsForEvent((int) $registration->eventoID) as $attachment) {
+                if (! $this->attachmentMatches($attachment, $needles)) {
+                    continue;
+                }
+
+                if (is_string($attachment->caminhoArquivo) && $attachment->caminhoArquivo !== '') {
+                    $paths[] = $attachment->caminhoArquivo;
+                }
+            }
+        }
+
+        return array_values(array_unique($paths));
+    }
+
+    /**
+     * @param array<int,string> $needles
+     */
+    private function attachmentMatches(Attachment $attachment, array $needles): bool
+    {
+        foreach ($needles as $needle) {
+            if (mb_stripos((string) $attachment->nome, $needle) !== false
+                || mb_stripos((string) $attachment->caminhoArquivo, $needle) !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -633,6 +882,12 @@ class DataSubjectRequestService
         return [
             'backups' => $this->backupsHandling(),
             'google_calendar' => $this->googleHandling(),
+            'assisted_channel' => [
+                'responsible' => config('privacy.dsar.channels.assisted_responsible'),
+                'email' => config('privacy.dsar.channels.assisted_email', config('privacy.dsar.channels.email')),
+                'channel' => config('privacy.dsar.channels.assisted'),
+                'self_service_portal' => false,
+            ],
             'logs' => 'Logs locais são higienizados; logs de infraestrutura seguem a retenção do driver documentada.',
         ];
     }
@@ -719,5 +974,28 @@ class DataSubjectRequestService
             'request' => $request,
             'evidence_path' => $evidencePath,
         ];
+    }
+}
+
+/**
+ * Sinaliza que um anexo passou a ser elegível entre o staging e a transação,
+ * exigindo nova cópia para a quarentena antes de qualquer remoção.
+ */
+class StaleQuarantineCandidatesException extends RuntimeException
+{
+    /**
+     * @param array<int,string> $paths
+     */
+    public function __construct(private array $paths)
+    {
+        parent::__construct('Candidatos a quarentena ausentes: '.implode(', ', $paths));
+    }
+
+    /**
+     * @return array<int,string>
+     */
+    public function paths(): array
+    {
+        return $this->paths;
     }
 }

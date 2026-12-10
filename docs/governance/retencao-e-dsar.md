@@ -115,7 +115,7 @@ Observações:
 ### 4.1 Canal e verificação de identidade
 
 - Canal principal: e-mail `PRIVACY_DSAR_CONTACT` (`privacidade@ime.usp.br`).
-- Canal assistido: DPO, para titulares sem acesso autenticado (por exemplo, inscritos sem vínculo USP).
+- Canal assistido: atendimento humano sob responsabilidade formalmente designada de **Ayrton Douglas Freitas Guimarães**, pelo correio eletrônico institucional `PRIVACY_DSAR_ASSISTED_EMAIL`, para titulares sem acesso autenticado (por exemplo, inscritos sem vínculo USP).
 - Verificação: titular autenticado pela Senha Única USP ou, quando não houver vínculo, verificação assistida pelo DPO com prova documental mínima. A verificação não pode ampliar a coleta além do necessário.
 
 ### 4.2 Tipos de pedido
@@ -150,6 +150,14 @@ Cada pedido e cada ação geram registros em `data_subject_requests` e `privacy_
 
 A trilha registra também recusas, prorrogações, pedidos vencidos e a reaplicação de expurgo após restauração de backup. A evidência fica em caminho restrito indicado em `evidence_path`.
 
+### 4.7 Transacionalidade, quarentena e expiração de evidências
+
+- Operações destrutivas registram a intenção e o manifesto de reconciliação **antes** da mutação, movem os arquivos de anexo e os logs afetados para quarentena e executam as alterações de banco em transação única (`DTC-012`).
+- Em caso de falha ou reversão do banco, os arquivos são restaurados a partir da quarentena e as cópias permanecem recuperáveis; após o commit, a reconciliação descarta as cópias.
+- Os arquivos de evidência contendo dados pessoais expiram em prazo curto (`PRIVACY_DSAR_EVIDENCE_RETENTION_DAYS`, padrão 30 dias) pelo comando `privacy:prune-artifacts`. A trilha mínima de metadados (`data_subject_requests` e `privacy_audit_logs`) é preservada.
+- O mesmo comando elimina por idade logs técnicos (`PRIVACY_RETENTION_LOGS_DAYS`, padrão 90 dias), `jobs` e `failed_jobs` vencidos (`PRIVACY_RETENTION_FAILED_JOBS_DAYS`, padrão 30 dias) e sessões de quarentena antigas, sem abrir portal público de autoatendimento.
+- Os prazos curtos de evidência permanecem sujeitos à ratificação final do Encarregado de Dados e da Assessoria Jurídica.
+
 ### 4.6 Exclusão e anonimização no DSAR
 
 - A exclusão é aplicada imediatamente às bases ativas e aos payloads de fila.
@@ -163,6 +171,7 @@ A trilha registra também recusas, prorrogações, pedidos vencidos e a reaplica
 
 - A configuração é lida por `config('privacy.entities.*')` e `config('privacy.dsar.*')`.
 - Os comandos de expurgo, anonimização e DSAR da `ETP-021` consomem essas chaves, incluindo `anchor_source`/`anchor_fallback`/`anchor_null_behavior` (seção 3.3), `dependents` e `dependent_tables`; o agendamento operacional é definido nessa etapa.
+- O comando `privacy:prune-artifacts` é agendado diariamente para descartar evidências vencidas, quarentenas antigas, logs técnicos e `jobs`/`failed_jobs` expirados, preservando a trilha mínima administrativa.
 - O `dry-run` do DSAR e das rotinas de expurgo deve reportar o escopo, os dependentes e as âncoras não resolvidas sem alterar dados.
 - Verificações mínimas:
   - `php artisan config:show privacy`;

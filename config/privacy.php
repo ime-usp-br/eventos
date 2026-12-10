@@ -287,11 +287,14 @@ return [
     'dsar' => [
         'sla_days' => (int) env('PRIVACY_DSAR_SLA_DAYS', 15),
         'extension_days' => (int) env('PRIVACY_DSAR_EXTENSION_DAYS', 15),
+        'evidence_retention_days' => (int) env('PRIVACY_DSAR_EVIDENCE_RETENTION_DAYS', 30),
         'request_table' => 'data_subject_requests',
         'audit_table' => 'privacy_audit_logs',
         'channels' => [
             'email' => env('PRIVACY_DSAR_CONTACT', 'privacidade@ime.usp.br'),
-            'assisted' => 'Atendimento assistido pelo DPO para titulares sem acesso autenticado.',
+            'assisted' => 'Atendimento assistido pelo responsável designado para titulares sem acesso autenticado.',
+            'assisted_responsible' => env('PRIVACY_DSAR_ASSISTED_RESPONSIBLE', 'Ayrton Douglas Freitas Guimarães'),
+            'assisted_email' => env('PRIVACY_DSAR_ASSISTED_EMAIL', env('PRIVACY_DSAR_CONTACT', 'privacidade@ime.usp.br')),
         ],
         'identity_verification' => 'Titular autenticado pela Senha Única USP ou, para inscritos sem vínculo USP, verificação assistida pelo DPO com prova documental mínima.',
         'request_types' => ['access', 'correction', 'export', 'deletion', 'anonymization'],
@@ -325,7 +328,7 @@ return [
             'notes',
         ],
         'backup_handling' => 'A exclusão é aplicada imediatamente às bases ativas e aos payloads de fila; as cópias em backup deixam de ser restauráveis para uso corrente e expiram pela retenção de backup. Restauração de backup exige reaplicação do expurgo antes de liberar o ambiente.',
-        'evidence' => 'Cada atendimento gera um registro em privacy_audit_logs com operador, data, escopo, resultado e caminho da evidência; pedidos vencidos ou recusados exigem justificativa registrada.',
+        'evidence' => 'Cada atendimento gera um registro em privacy_audit_logs com operador, data, escopo, resultado e caminho da evidência; o arquivo de evidência contendo dados pessoais expira em PRIVACY_DSAR_EVIDENCE_RETENTION_DAYS e a trilha mínima de metadados é preservada; pedidos vencidos ou recusados exigem justificativa registrada.',
     ],
 
 ];

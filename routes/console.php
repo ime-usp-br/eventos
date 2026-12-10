@@ -48,3 +48,12 @@ Schedule::command('privacy:anonymize-academic')
         Log::channel('alerts')->error('A anonimização agendada de dados acadêmicos falhou.');
     })
     ->name('AnonymizeAcademicDataTask');
+
+Schedule::command('privacy:prune-artifacts')
+    ->dailyAt('03:45')
+    ->withoutOverlapping(120)
+    ->onOneServer()
+    ->onFailure(function (): void {
+        Log::channel('alerts')->error('O descarte agendado de evidências e artefatos técnicos de privacidade falhou.');
+    })
+    ->name('PrunePrivacyArtifactsTask');

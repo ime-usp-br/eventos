@@ -5,6 +5,7 @@ namespace Tests\Feature\Privacy;
 use App\Models\DataSubjectRequest;
 use App\Models\Registration;
 use App\Models\User;
+use App\Services\PrivacyRetentionService;
 use Database\Factories\AttachmentFactory;
 use Database\Factories\EventFactory;
 use Database\Factories\RegistrationFactory;
@@ -515,5 +516,252 @@ class DsarTest extends TestCase
 
         $this->assertDatabaseCount('data_subject_requests', 0);
         $this->assertDatabaseCount('privacy_audit_logs', 0);
+    }
+
+    public function test_quarantine_restores_files_when_deletion_transaction_fails(): void
+    {
+        $email = 'quarentena@example.test';
+        [$event, $registration] = $this->registrationWithEvent([
+            'email' => $email,
+            'fullName' => 'Titular Quarentena',
+        ]);
+
+        $path = 'attachments/quarentena.pdf';
+        Storage::disk('local')->put($path, 'conteudo recuperavel');
+        AttachmentFactory::new()->create([
+            'eventoID' => $event->id,
+            'nome' => 'documento-'.$email.'.pdf',
+            'caminhoArquivo' => $path,
+        ]);
+
+        $retention = new class($this->app->make(PrivacyRetentionService::class)) extends PrivacyRetentionService
+        {
+            public function __construct(private PrivacyRetentionService $inner)
+            {
+            }
+
+            public function deleteRegistration(
+                Registration $registration,
+                bool $dryRun = false,
+                string $operator = 'system',
+                ?int $requestId = null,
+                string $action = 'delete'
+            ): array {
+                $result = $this->inner->deleteRegistration($registration, $dryRun, $operator, $requestId, $action);
+
+                if (! $dryRun) {
+                    throw new \RuntimeException('falha simulada apos efeitos externos');
+                }
+
+                return $result;
+            }
+        };
+
+        $this->app->instance(PrivacyRetentionService::class, $retention);
+
+        $this->artisan('privacy:dsar', [
+            '--type' => 'delete',
+            '--subject' => $registration->id,
+            '--subject-type' => 'registration',
+        ])->assertExitCode(1);
+
+        $request = DataSubjectRequest::query()->firstOrFail();
+
+        $this->assertSame('failed', $request->status);
+        $this->assertDatabaseHas('registrations', ['id' => $registration->id]);
+
+        Storage::disk('local')->assertExists($path);
+        $this->assertSame('conteudo recuperavel', Storage::disk('local')->get($path));
+
+        $manifestPath = 'privacy/quarantine/request-'.$request->id.'/manifest.json';
+        Storage::disk('local')->assertExists($manifestPath);
+
+        $manifest = json_decode(Storage::disk('local')->get($manifestPath), true);
+
+        $this->assertSame('rolled_back', $manifest['status']);
+        $this->assertNotEmpty($manifest['files']);
+
+        $backup = $manifest['files'][0]['backup'];
+        Storage::disk('local')->assertExists($backup);
+        $this->assertSame('conteudo recuperavel', Storage::disk('local')->get($backup));
+
+        $this->assertDatabaseHas('privacy_audit_logs', [
+            'action' => 'dsar_delete',
+            'result' => 'failed',
+            'data_subject_request_id' => $request->id,
+        ]);
+    }
+
+    public function test_quarantine_reconciles_and_discards_backups_after_commit(): void
+    {
+        $email = 'reconciliar@example.test';
+        [$event, $registration] = $this->registrationWithEvent([
+            'email' => $email,
+            'fullName' => 'Titular Reconcílio',
+        ]);
+
+        $path = 'attachments/reconciliar.pdf';
+        Storage::disk('local')->put($path, 'conteudo pessoal');
+        AttachmentFactory::new()->create([
+            'eventoID' => $event->id,
+            'nome' => 'documento-'.$email.'.pdf',
+            'caminhoArquivo' => $path,
+        ]);
+
+        $this->artisan('privacy:dsar', [
+            '--type' => 'delete',
+            '--subject' => $registration->id,
+            '--subject-type' => 'registration',
+        ])->assertExitCode(0);
+
+        $request = DataSubjectRequest::query()->firstOrFail();
+        $manifestPath = 'privacy/quarantine/request-'.$request->id.'/manifest.json';
+
+        Storage::disk('local')->assertExists($manifestPath);
+
+        $manifest = json_decode(Storage::disk('local')->get($manifestPath), true);
+
+        $this->assertSame('committed', $manifest['status']);
+        $this->assertNotEmpty($manifest['files']);
+
+        foreach ($manifest['files'] as $entry) {
+            Storage::disk('local')->assertMissing($entry['backup']);
+        }
+
+        Storage::disk('local')->assertMissing($path);
+        $this->assertDatabaseHas('data_subject_requests', [
+            'id' => $request->id,
+            'status' => 'completed',
+        ]);
+    }
+
+    public function test_deletion_with_missing_attachment_file_completes_without_stale_loop(): void
+    {
+        $email = 'sem-arquivo@example.test';
+        [$event, $registration] = $this->registrationWithEvent([
+            'email' => $email,
+            'fullName' => 'Titular Sem Arquivo',
+        ]);
+
+        $missingPath = 'attachments/ausente-'.$email.'.pdf';
+        Storage::disk('local')->assertMissing($missingPath);
+
+        $attachment = AttachmentFactory::new()->create([
+            'eventoID' => $event->id,
+            'nome' => 'documento-'.$email.'.pdf',
+            'caminhoArquivo' => $missingPath,
+        ]);
+
+        $this->artisan('privacy:dsar', [
+            '--type' => 'delete',
+            '--subject' => $registration->id,
+            '--subject-type' => 'registration',
+        ])->assertExitCode(0);
+
+        $this->assertDatabaseMissing('attachments', ['id' => $attachment->id]);
+        $this->assertDatabaseMissing('registrations', ['id' => $registration->id]);
+
+        $request = DataSubjectRequest::query()->firstOrFail();
+        $this->assertSame('completed', $request->status);
+        $this->assertNotNull($request->completed_at);
+
+        $manifestPath = 'privacy/quarantine/request-'.$request->id.'/manifest.json';
+        Storage::disk('local')->assertExists($manifestPath);
+
+        $manifest = json_decode(Storage::disk('local')->get($manifestPath), true);
+        $this->assertSame('committed', $manifest['status']);
+        $this->assertSame([], $manifest['files']);
+    }
+
+    public function test_attachment_appearing_between_staging_and_transaction_is_staged_and_completes(): void
+    {
+        $email = 'corrida@example.test';
+        [$event, $registration] = $this->registrationWithEvent([
+            'email' => $email,
+            'fullName' => 'Titular Corrida',
+        ]);
+
+        $initialPath = 'attachments/corrida-inicial.pdf';
+        Storage::disk('local')->put($initialPath, 'conteudo inicial');
+        $initialAttachment = AttachmentFactory::new()->create([
+            'eventoID' => $event->id,
+            'nome' => 'documento-'.$email.'.pdf',
+            'caminhoArquivo' => $initialPath,
+        ]);
+
+        $latePath = 'attachments/corrida-tardia-'.$email.'.pdf';
+        Storage::disk('local')->assertMissing($latePath);
+
+        $manager = new class($event->id, $email, $latePath) extends \App\Services\Privacy\PrivacyQuarantineManager
+        {
+            private bool $injected = false;
+
+            public function __construct(
+                private int $eventId,
+                private string $email,
+                private string $latePath
+            ) {
+            }
+
+            public function stageFiles(string $reference, array $paths): int
+            {
+                $staged = parent::stageFiles($reference, $paths);
+
+                if (! $this->injected) {
+                    $this->injected = true;
+
+                    Storage::disk('local')->put($this->latePath, 'conteudo que aparece na corrida');
+
+                    AttachmentFactory::new()->create([
+                        'eventoID' => $this->eventId,
+                        'nome' => 'documento-tardio-'.$this->email.'.pdf',
+                        'caminhoArquivo' => $this->latePath,
+                    ]);
+                }
+
+                return $staged;
+            }
+        };
+
+        $this->app->instance(\App\Services\Privacy\PrivacyQuarantineManager::class, $manager);
+
+        $this->artisan('privacy:dsar', [
+            '--type' => 'delete',
+            '--subject' => $registration->id,
+            '--subject-type' => 'registration',
+        ])->assertExitCode(0);
+
+        $this->assertDatabaseMissing('attachments', ['id' => $initialAttachment->id]);
+        $this->assertDatabaseCount('attachments', 0);
+        Storage::disk('local')->assertMissing($initialPath);
+        Storage::disk('local')->assertMissing($latePath);
+
+        $request = DataSubjectRequest::query()->firstOrFail();
+        $this->assertSame('completed', $request->status);
+
+        $manifest = json_decode(
+            Storage::disk('local')->get('privacy/quarantine/request-'.$request->id.'/manifest.json'),
+            true
+        );
+
+        $this->assertSame('committed', $manifest['status']);
+        $this->assertEqualsCanonicalizing(
+            [$initialPath, $latePath],
+            array_column($manifest['files'], 'original')
+        );
+    }
+
+    public function test_export_exposes_designated_assisted_channel_in_handling(): void
+    {
+        [, $registration] = $this->registrationWithEvent(['email' => 'canal@example.test']);
+
+        $result = $this->app->make(\App\Services\DataSubjectRequestService::class)
+            ->handle('export', 'registration', $registration->id, true);
+
+        $channel = $result['export']['handling']['assisted_channel'] ?? [];
+
+        $this->assertSame('Ayrton Douglas Freitas Guimarães', $channel['responsible'] ?? null);
+        $this->assertNotEmpty($channel['email'] ?? null);
+        $this->assertFalse($channel['self_service_portal'] ?? true);
     }
 }
