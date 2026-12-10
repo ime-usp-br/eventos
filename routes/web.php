@@ -160,7 +160,9 @@ Route::middleware('auth')->group(function () {
 |--------------------------------------------------------------------------
 */
 Route::get("/inscricao/{slug}", [RegistrationController::class, "create"])->name("registration.create");
-Route::post("/inscricao/{slug}", [RegistrationController::class, "store"])->name("registration.store");
+Route::post("/inscricao/{slug}", [RegistrationController::class, "store"])
+    ->name("registration.store")
+    ->middleware("throttle:registration");
 
 Route::middleware('auth')->group(function () {
     Route::get("/events/{event}/subscriptions", [RegistrationController::class, "index"])

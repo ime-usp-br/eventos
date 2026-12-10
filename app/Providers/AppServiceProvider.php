@@ -35,6 +35,17 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
 
+        RateLimiter::for('registration', function (Request $request) {
+            $perIp = max(1, (int) env('REGISTRATION_RATE_LIMIT_PER_IP', 20));
+            $perEmail = max(1, (int) env('REGISTRATION_RATE_LIMIT_PER_EMAIL', 5));
+            $email = strtolower(trim((string) $request->input('email')));
+
+            return [
+                Limit::perMinute($perIp)->by('ip:'.$request->ip()),
+                Limit::perMinute($perEmail)->by($email !== '' ? 'email:'.$email : 'email-missing'),
+            ];
+        });
+
         Schema::defaultStringLength(191);
         
         if ($this->app->environment('local') || $this->app->environment('development')) {
