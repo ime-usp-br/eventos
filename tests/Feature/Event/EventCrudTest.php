@@ -32,12 +32,13 @@ class EventCrudTest extends TestCase
         Mail::fake();
 
         $user = UserFactory::new()->create();
+        $otherUser = UserFactory::new()->create();
         $idioma = LanguageFactory::new()->create();
         $modalidade = ModalityFactory::new()->create();
 
         $response = $this->actingAs($user)->post(route('events.store'), [
             'titulo' => 'Colóquio de Aceitação',
-            'cadastradorID' => $user->id,
+            'cadastradorID' => $otherUser->id,
             'dataInicial' => now()->addDays(10)->format('d/m/Y'),
             'horarioInicial' => '10:00',
             'local' => 'Auditório de Teste',

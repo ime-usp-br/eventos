@@ -179,6 +179,11 @@ class Event extends Model
         return $this->hasMany(Registration::class, "eventoID");
     }
 
+    public function moderationLogs()
+    {
+        return $this->hasMany(EventModerationLog::class, "eventoID");
+    }
+
     public function sluggable(): array
     {
         return [

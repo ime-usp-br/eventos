@@ -6,6 +6,7 @@ use App\Http\Requests\StoreEventRequest;
 use App\Http\Requests\UpdateEventRequest;
 use App\Http\Requests\IndexEventRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +14,7 @@ use \Illuminate\Support\Facades\URL;
 use App\Mail\NotifyModeratorAboutEvent;
 use App\Mail\NotifyUserAboutEvent;
 use App\Models\Event;
+use App\Models\EventModerationLog;
 use App\Models\Attachment;
 use App\Models\User;
 use App\Models\Location;
@@ -133,6 +135,9 @@ class EventController extends Controller
 
         $validated = $request->validated();
 
+        unset($validated['cadastradorID']);
+        $validated['cadastradorID'] = Auth::id();
+
         $validated['inscricaoPeloSistema'] = isset($validated['inscricaoPeloSistema']) ? 1 : 0;
 
         $anexos = $validated["anexosNovos"] ?? [];
@@ -155,9 +160,17 @@ class EventController extends Controller
             $evento->anexos()->save($attachment);
         }
 
-        if(Auth::user()->hasRole(["Administrador", "Moderador", "Operador"])){
-            $evento->aprovado = true;
-            $evento->save();
+        if(Auth::user()->hasRole(["Administrador", "Moderador"])){
+            DB::transaction(function () use ($evento) {
+                $evento = Event::whereKey($evento->getKey())->lockForUpdate()->firstOrFail();
+
+                $evento->aprovado = true;
+                $evento->dataAprovacao = date("d/m/Y");
+                $evento->moderadorID = Auth::id();
+                $evento->save();
+
+                $this->registrarTransicaoModeracao($evento, EventModerationLog::ACAO_APROVADO, "pendente", null);
+            });
         }else{
             $moderadores = User::whereHas("roles", function($query){$query->where("name","Moderador");})->get();
     
@@ -237,6 +250,7 @@ class EventController extends Controller
         }
 
         $validated = $request->validated();
+        unset($validated['cadastradorID']);
         $validated['exigeInscricao'] = isset($validated['exigeInscricao']) ? 1 : 0;
         $validated['gratuito'] = isset($validated['gratuito']) ? 1 : 0;
         $validated['emiteCertificado'] = isset($validated['emiteCertificado']) ? 1 : 0;
@@ -303,16 +317,33 @@ class EventController extends Controller
 
     public function aprovar(Request $request, Event $event)
     {
-        $event->aprovado = true;
-        $event->dataAprovacao = date("d/m/Y");
+        $this->autorizarModeracao();
 
-        if(Auth::check()){
-            $event->moderadorID = Auth::user()->id;
-        }
+        $validated = $request->validate([
+            "sendUserEmail" => "required|bool",
+            "justificativa" => "sometimes|nullable|string|max:2000",
+        ]);
 
-        $event->save();
+        $event = DB::transaction(function () use ($event, $validated) {
+            $event = Event::whereKey($event->getKey())->lockForUpdate()->firstOrFail();
 
-        $validated = $request->validate(["sendUserEmail"=>"required|bool"]);
+            $estadoAnterior = $event->aprovado ? "aprovado" : "pendente";
+
+            $event->aprovado = true;
+            $event->dataAprovacao = date("d/m/Y");
+            $event->moderadorID = Auth::id();
+
+            $event->save();
+
+            $this->registrarTransicaoModeracao(
+                $event,
+                EventModerationLog::ACAO_APROVADO,
+                $estadoAnterior,
+                $validated["justificativa"] ?? null
+            );
+
+            return $event;
+        });
 
         if($validated["sendUserEmail"]){
             Mail::to($event->criador->email)->send(new NotifyUserAboutEvent($event));
@@ -323,12 +354,78 @@ class EventController extends Controller
 
     public function desaprovar(Request $request, Event $event)
     {
-        $event->aprovado = false;
-        $event->dataAprovacao = null;
-        $event->moderadorID = null;
+        $this->autorizarModeracao();
 
-        $event->save();
+        $validated = $request->validate([
+            "justificativa" => "sometimes|nullable|string|max:2000",
+        ]);
+
+        DB::transaction(function () use ($event, $validated) {
+            $event = Event::whereKey($event->getKey())->lockForUpdate()->firstOrFail();
+
+            $estadoAnterior = $event->aprovado ? "aprovado" : "pendente";
+
+            $event->aprovado = false;
+            $event->dataAprovacao = null;
+            $event->moderadorID = null;
+
+            $event->save();
+
+            $this->registrarTransicaoModeracao(
+                $event,
+                EventModerationLog::ACAO_INVALIDADO,
+                $estadoAnterior,
+                $validated["justificativa"] ?? null
+            );
+        });
 
         return back();
+    }
+
+    /**
+     * Aprovação e invalidação são exclusivas de Moderador e Administrador.
+     */
+    private function autorizarModeracao(): void
+    {
+        if(!Auth::check() or !Auth::user()->hasRole(["Administrador", "Moderador"])){
+            abort(403, "Você não tem permissão para moderar eventos.");
+        }
+    }
+
+    /**
+     * Registra a transição de moderação com payload histórico congelado.
+     */
+    private function registrarTransicaoModeracao(
+        Event $event,
+        string $acao,
+        ?string $estadoAnterior,
+        ?string $justificativa
+    ): void {
+        $autor = Auth::user();
+        $ocorridoEm = now();
+        $estadoNovo = $acao === EventModerationLog::ACAO_APROVADO ? "aprovado" : "invalidado";
+
+        $event->moderationLogs()->create([
+            "evento_titulo" => $event->titulo,
+            "acao" => $acao,
+            "estado_anterior" => $estadoAnterior,
+            "estado_novo" => $estadoNovo,
+            "autor_id" => $autor?->id,
+            "autor_nome" => $autor?->name,
+            "justificativa" => $justificativa,
+            "payload" => [
+                "estado_anterior" => $estadoAnterior,
+                "estado_novo" => $estadoNovo,
+                "titulo" => $event->titulo,
+                "autor" => [
+                    "id" => $autor?->id,
+                    "nome" => $autor?->name,
+                    "email" => $autor?->email,
+                ],
+                "ocorrido_em" => $ocorridoEm->toIso8601String(),
+                "justificativa" => $justificativa,
+            ],
+            "ocorrido_em" => $ocorridoEm,
+        ]);
     }
 }

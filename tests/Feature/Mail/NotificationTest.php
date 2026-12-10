@@ -65,6 +65,9 @@ class NotificationTest extends TestCase
 
         $creator = UserFactory::new()->create();
         $approver = UserFactory::new()->create();
+        Role::findOrCreate('Moderador', 'web');
+        $approver->assignRole('Moderador');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $event = EventFactory::new()->create([
             'cadastradorID' => $creator->id,

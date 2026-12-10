@@ -37,7 +37,6 @@ class StoreEventRequest extends FormRequest
             "idiomaID" => "required|numeric",
             "modalidadeID" => "required|numeric",
             "tipo" => "required",
-            "cadastradorID" => "required|numeric",
             'descricao' => 'required|max:8192',
             'anexosNovos' => "sometimes|array",
             "anexosNovos.*.arquivo" => "required|mimes:jpeg,bmp,png,gif,svg,pdf|max:10240",

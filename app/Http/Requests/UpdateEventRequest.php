@@ -37,7 +37,6 @@ class UpdateEventRequest extends FormRequest
             "idiomaID" => "required|numeric",
             "modalidadeID" => "required|numeric",
             "tipo" => "required",
-            "cadastradorID" => "required|numeric",
             'descricao' => 'required|max:8192',
             'anexosIDs' => "sometimes|array",
             'anexosNovos' => "sometimes|array",
