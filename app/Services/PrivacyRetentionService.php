@@ -4,20 +4,18 @@ namespace App\Services;
 
 use App\Models\Advisor;
 use App\Models\Attachment;
-use App\Models\CommitteeMember;
 use App\Models\Defense;
 use App\Models\Event;
-use App\Models\PrivacyAuditLog;
 use App\Models\Registration;
 use App\Models\Student;
-use App\Models\Thesis;
 use App\Models\User;
+use App\Services\Privacy\PrivacyDatabaseAdapter;
+use App\Services\Privacy\PrivacyLogAdapter;
+use App\Services\Privacy\PrivacyQueueAdapter;
+use App\Services\Privacy\PrivacyStorageAdapter;
 use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -29,7 +27,13 @@ class PrivacyRetentionService
 
     private const ANONYMIZED_TEXT = '[anonimizado por política de retenção]';
 
-    private const LOG_REDACTION = '[REDACTED]';
+    public function __construct(
+        private PrivacyDatabaseAdapter $db,
+        private PrivacyStorageAdapter $storage,
+        private PrivacyLogAdapter $logs,
+        private PrivacyQueueAdapter $queues,
+    ) {
+    }
 
     /**
      * Expurga inscrições vencidas e higieniza payloads de fila que as referenciem.
@@ -44,36 +48,34 @@ class PrivacyRetentionService
         $eligible = [];
         $skipped = 0;
 
-        Registration::query()
-            ->with('evento')
-            ->chunkById(500, function ($registrations) use (&$eligible, &$skipped, $days): void {
-                foreach ($registrations as $registration) {
-                    $event = $registration->evento;
+        $this->db->chunkRegistrationsWithEvent(500, function ($registrations) use (&$eligible, &$skipped, $days): void {
+            foreach ($registrations as $registration) {
+                $event = $registration->evento;
 
-                    if (! $event) {
-                        $skipped++;
+                if (! $event) {
+                    $skipped++;
 
-                        continue;
-                    }
-
-                    $anchor = $this->eventAnchor($event);
-
-                    if ($anchor === null) {
-                        $skipped++;
-
-                        continue;
-                    }
-
-                    if ($this->isExpired($anchor, $days)) {
-                        $eligible[$registration->id] = $registration->email;
-                    }
+                    continue;
                 }
-            });
+
+                $anchor = $this->eventAnchor($event);
+
+                if ($anchor === null) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                if ($this->isExpired($anchor, $days)) {
+                    $eligible[$registration->id] = $registration->email;
+                }
+            }
+        });
 
         $queues = $this->scrubQueuesContaining(array_values(array_unique($eligible)), $dryRun);
 
         if (! $dryRun && $eligible !== []) {
-            Registration::query()->whereIn('id', array_keys($eligible))->delete();
+            $this->db->deleteRegistrationsByIds(array_map('intval', array_keys($eligible)));
         }
 
         $result = [
@@ -103,42 +105,40 @@ class PrivacyRetentionService
         $eligible = [];
         $skipped = 0;
 
-        Attachment::query()
-            ->with('evento')
-            ->chunkById(500, function ($attachments) use (&$eligible, &$skipped, $days): void {
-                foreach ($attachments as $attachment) {
-                    $event = $attachment->evento;
+        $this->db->chunkAttachmentsWithEvent(500, function ($attachments) use (&$eligible, &$skipped, $days): void {
+            foreach ($attachments as $attachment) {
+                $event = $attachment->evento;
 
-                    if (! $event) {
-                        $skipped++;
+                if (! $event) {
+                    $skipped++;
 
-                        continue;
-                    }
-
-                    $anchor = $this->eventAnchor($event);
-
-                    if ($anchor === null) {
-                        $skipped++;
-
-                        continue;
-                    }
-
-                    if ($this->isExpired($anchor, $days)) {
-                        $eligible[$attachment->id] = $attachment->caminhoArquivo;
-                    }
+                    continue;
                 }
-            });
+
+                $anchor = $this->eventAnchor($event);
+
+                if ($anchor === null) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                if ($this->isExpired($anchor, $days)) {
+                    $eligible[$attachment->id] = $attachment->caminhoArquivo;
+                }
+            }
+        });
 
         $files = 0;
 
         if (! $dryRun) {
             foreach ($eligible as $id => $path) {
                 if (is_string($path) && $path !== '') {
-                    Storage::disk('local')->delete($path);
+                    $this->storage->delete($path);
                     $files++;
                 }
 
-                Attachment::query()->whereKey($id)->delete();
+                $this->db->deleteAttachmentById((int) $id);
             }
         }
 
@@ -215,7 +215,7 @@ class PrivacyRetentionService
         $files = 0;
 
         if ($registration->eventoID) {
-            $candidates = Attachment::query()->where('eventoID', $registration->eventoID)->get();
+            $candidates = $this->db->attachmentsForEvent((int) $registration->eventoID);
 
             foreach ($candidates as $attachment) {
                 if (! $this->attachmentMatches($attachment, $needles)) {
@@ -226,11 +226,11 @@ class PrivacyRetentionService
 
                 if (! $dryRun) {
                     if (is_string($attachment->caminhoArquivo) && $attachment->caminhoArquivo !== '') {
-                        Storage::disk('local')->delete($attachment->caminhoArquivo);
+                        $this->storage->delete($attachment->caminhoArquivo);
                         $files++;
                     }
 
-                    $attachment->delete();
+                    $this->db->deleteModel($attachment);
                 } else {
                     $files++;
                 }
@@ -238,7 +238,7 @@ class PrivacyRetentionService
         }
 
         if (! $dryRun) {
-            $registration->delete();
+            $this->db->deleteModel($registration);
 
             $this->audit(
                 $action,
@@ -280,7 +280,7 @@ class PrivacyRetentionService
         $files = 0;
 
         if ($registration->eventoID) {
-            $candidates = Attachment::query()->where('eventoID', $registration->eventoID)->get();
+            $candidates = $this->db->attachmentsForEvent((int) $registration->eventoID);
 
             foreach ($candidates as $attachment) {
                 if (! $this->attachmentMatches($attachment, $needles)) {
@@ -291,11 +291,11 @@ class PrivacyRetentionService
 
                 if (! $dryRun) {
                     if (is_string($attachment->caminhoArquivo) && $attachment->caminhoArquivo !== '') {
-                        Storage::disk('local')->delete($attachment->caminhoArquivo);
+                        $this->storage->delete($attachment->caminhoArquivo);
                         $files++;
                     }
 
-                    $attachment->delete();
+                    $this->db->deleteModel($attachment);
                 } else {
                     $files++;
                 }
@@ -318,7 +318,9 @@ class PrivacyRetentionService
                 'city' => self::ANONYMIZED_NAME,
                 'state' => 'NI',
                 'country' => 'NI',
-            ])->save();
+            ]);
+
+            $this->db->saveModel($registration);
 
             $this->audit(
                 $action,
@@ -349,11 +351,11 @@ class PrivacyRetentionService
 
         if (! $dryRun) {
             if (is_string($attachment->caminhoArquivo) && $attachment->caminhoArquivo !== '') {
-                Storage::disk('local')->delete($attachment->caminhoArquivo);
+                $this->storage->delete($attachment->caminhoArquivo);
                 $files++;
             }
 
-            $attachment->delete();
+            $this->db->deleteModel($attachment);
 
             $this->audit(
                 $action,
@@ -393,7 +395,7 @@ class PrivacyRetentionService
 
         $registrations = $email === ''
             ? collect()
-            : Registration::query()->where('email', $email)->get();
+            : $this->db->registrationsByEmail($email);
 
         $queues = $this->scrubQueuesContaining($needles, $dryRun);
         $logs = $this->redactLogsContaining($needles, $dryRun);
@@ -459,13 +461,11 @@ class PrivacyRetentionService
         ?int $requestId = null,
         string $action = 'anonymize'
     ): array {
-        $defenses = Defense::query()->where('alunoID', $student->id)->get();
-        $theses = Thesis::query()->where('alunoID', $student->id)->get();
-        $committees = DB::table('committees')
-            ->whereIn('defesaID', $defenses->pluck('id')->all())
-            ->pluck('id');
-        $members = CommitteeMember::query()->whereIn('bancaID', $committees->all())->get();
-        $advisors = $student->orientadores()->get();
+        $defenses = $this->db->defensesForStudent((int) $student->id);
+        $theses = $this->db->thesesForStudent((int) $student->id);
+        $committees = $this->db->committeeIdsForDefenses($defenses->pluck('id')->all());
+        $members = $this->db->committeeMembersForCommittees($committees);
+        $advisors = $this->db->advisorsForStudent($student);
 
         $counts = [
             'students' => 1,
@@ -514,69 +514,7 @@ class PrivacyRetentionService
      */
     public function redactLogsContaining(array $needles, bool $dryRun = false): array
     {
-        $needles = $this->identifierNeedles($needles);
-        $files = glob(storage_path('logs/*.log')) ?: [];
-        $redacted = 0;
-        $touched = 0;
-
-        foreach ($files as $file) {
-            $contents = @file_get_contents($file);
-
-            if ($contents === false) {
-                continue;
-            }
-
-            $lines = preg_split('/\r\n|\r|\n/', $contents) ?: [];
-            $changed = false;
-
-            foreach ($lines as &$line) {
-                foreach ($needles as $needle) {
-                    if (mb_stripos($line, $needle) === false) {
-                        continue;
-                    }
-
-                    $line = preg_replace('/'.preg_quote($needle, '/').'/iu', self::LOG_REDACTION, $line) ?? $line;
-                    $changed = true;
-                    $redacted++;
-
-                    break;
-                }
-            }
-            unset($line);
-
-            if ($changed) {
-                $touched++;
-
-                if (! $dryRun) {
-                    $this->rewriteLogFile($file, $lines);
-                }
-            }
-        }
-
-        return ['files' => count($files), 'touched' => $touched, 'redacted' => $redacted];
-    }
-
-    /**
-     * Reescreve o arquivo de log via arquivo temporário + rename atômico,
-     * evitando corromper o arquivo caso o processo seja interrompido.
-     *
-     * @param array<int,string> $lines
-     */
-    private function rewriteLogFile(string $file, array $lines): void
-    {
-        $payload = implode(PHP_EOL, $lines);
-        $temporary = $file.'.'.getmypid().'.tmp';
-
-        if (@file_put_contents($temporary, $payload, LOCK_EX) === false) {
-            @file_put_contents($file, $payload, LOCK_EX);
-
-            return;
-        }
-
-        if (! @rename($temporary, $file)) {
-            @file_put_contents($file, $payload, LOCK_EX);
-            @unlink($temporary);
-        }
+        return $this->logs->redact($this->identifierNeedles($needles), $dryRun);
     }
 
     /**
@@ -598,23 +536,7 @@ class PrivacyRetentionService
      */
     public function scanLogsContaining(array $needles): array
     {
-        $needles = $this->identifierNeedles($needles);
-        $files = glob(storage_path('logs/*.log')) ?: [];
-        $matches = 0;
-
-        foreach ($files as $file) {
-            $contents = @file_get_contents($file);
-
-            if ($contents === false) {
-                continue;
-            }
-
-            foreach ($needles as $needle) {
-                $matches += substr_count(mb_strtolower($contents), mb_strtolower($needle));
-            }
-        }
-
-        return ['files' => count($files), 'matches' => $matches];
+        return $this->logs->scan($this->identifierNeedles($needles));
     }
 
     /**
@@ -624,10 +546,7 @@ class PrivacyRetentionService
      */
     public function scrubQueuesContaining(array $needles, bool $dryRun = false): int
     {
-        $needles = $this->identifierNeedles($needles);
-        $count = $this->scrubQueueTable('jobs', $needles, $dryRun);
-
-        return $count + $this->scrubQueueTable('failed_jobs', $needles, $dryRun);
+        return $this->queues->scrub($this->identifierNeedles($needles), $dryRun);
     }
 
     /**
@@ -635,15 +554,12 @@ class PrivacyRetentionService
      */
     public function queueMatches(array $needles): array
     {
-        $needles = $this->identifierNeedles($needles);
-        $count = $this->scrubQueueTable('jobs', $needles, true);
-
-        return ['files' => 0, 'matches' => $count + $this->scrubQueueTable('failed_jobs', $needles, true)];
+        return ['files' => 0, 'matches' => $this->queues->matches($this->identifierNeedles($needles))];
     }
 
     public function googleCalendarPresent(): bool
     {
-        return Schema::hasTable('google_calendars');
+        return $this->db->hasTable('google_calendars');
     }
 
     /**
@@ -654,7 +570,7 @@ class PrivacyRetentionService
         $processed = 0;
         $skipped = 0;
 
-        $this->anonymizableQuery($entity)->chunkById(500, function ($models) use ($entity, $days, $dryRun, &$processed, &$skipped): void {
+        $this->db->chunkAnonymizable($entity, 500, function ($models) use ($entity, $days, $dryRun, &$processed, &$skipped): void {
             foreach ($models as $model) {
                 if ($entity === 'users' && $this->userHasActiveAccess($model)) {
                     $skipped++;
@@ -685,26 +601,12 @@ class PrivacyRetentionService
         return compact('processed', 'skipped');
     }
 
-    private function anonymizableQuery(string $entity)
-    {
-        return match ($entity) {
-            'events' => Event::query(),
-            'defenses' => Defense::query(),
-            'theses' => Thesis::query(),
-            'students' => Student::query()->with('defesas'),
-            'advisors' => Advisor::query()->with('orientandos.defesas'),
-            'committee_members' => CommitteeMember::query()->with('banca.defesa'),
-            'users' => User::query(),
-            default => throw new \InvalidArgumentException("Entidade de anonimização desconhecida: {$entity}"),
-        };
-    }
-
     private function anchorFor(string $entity, Model $model): ?Carbon
     {
         return match ($entity) {
             'events' => $this->eventAnchor($model),
             'defenses' => $this->parseDate($model->getRawOriginal('data')) ?? $this->carbon($model->created_at),
-            'theses' => $this->defenseAnchor(Defense::query()->find($model->defesaID)),
+            'theses' => $this->defenseAnchor($this->db->findDefense($model->defesaID === null ? null : (int) $model->defesaID)),
             'students' => $this->latestDefenseAnchor($model->defesas) ?? $this->carbon($model->created_at),
             'advisors' => $this->advisorAnchor($model),
             'committee_members' => $this->defenseAnchor($model->banca?->defesa) ?? $this->carbon($model->created_at),
@@ -779,52 +681,52 @@ class PrivacyRetentionService
     {
         switch ($entity) {
             case 'events':
-                $model->forceFill([
+                $this->db->saveModel($model->forceFill([
                     'nomeOrganizador' => self::ANONYMIZED_NAME,
                     'descricao' => self::ANONYMIZED_TEXT,
-                ])->save();
+                ]));
 
                 break;
 
             case 'defenses':
-                $model->forceFill(['link' => null])->save();
+                $this->db->saveModel($model->forceFill(['link' => null]));
 
                 break;
 
             case 'theses':
-                $model->forceFill([
+                $this->db->saveModel($model->forceFill([
                     'resumo' => self::ANONYMIZED_TEXT,
                     'abstract' => self::ANONYMIZED_TEXT,
                     'palavrasChave' => null,
                     'keyWords' => null,
-                ])->save();
+                ]));
 
                 break;
 
             case 'students':
-                $model->forceFill([
+                $this->db->saveModel($model->forceFill([
                     'nome' => self::ANONYMIZED_NAME,
                     'codpes' => 0,
                     'sexo' => self::ANONYMIZED_SEX,
-                ])->save();
+                ]));
 
                 break;
 
             case 'advisors':
-                $model->forceFill([
+                $this->db->saveModel($model->forceFill([
                     'nome' => self::ANONYMIZED_NAME,
                     'codpes' => 0,
                     'sexo' => self::ANONYMIZED_SEX,
-                ])->save();
+                ]));
 
                 break;
 
             case 'committee_members':
-                $model->forceFill([
+                $this->db->saveModel($model->forceFill([
                     'nome' => self::ANONYMIZED_NAME,
                     'codpes' => 0,
                     'sexo' => self::ANONYMIZED_SEX,
-                ])->save();
+                ]));
 
                 break;
 
@@ -837,77 +739,22 @@ class PrivacyRetentionService
 
     private function anonymizeUserRecord(User $user): void
     {
-        DB::table('personal_access_tokens')
-            ->where('tokenable_type', $user->getMorphClass())
-            ->where('tokenable_id', $user->id)
-            ->delete();
+        $this->db->deletePersonalAccessTokens($user);
+        $this->db->deleteUserAccessLinks($user);
 
-        foreach (['model_has_roles', 'model_has_permissions'] as $table) {
-            if (Schema::hasTable($table)) {
-                DB::table($table)
-                    ->where('model_type', $user->getMorphClass())
-                    ->where('model_id', $user->id)
-                    ->delete();
-            }
-        }
-
-        $user->forceFill([
+        $this->db->saveModel($user->forceFill([
             'name' => self::ANONYMIZED_NAME,
             'email' => 'anonimizado+'.$user->id.'@anonimizado.local',
             'codpes' => 0,
             'password' => bcrypt(Str::random(40)),
             'remember_token' => null,
             'email_verified_at' => null,
-        ])->save();
+        ]));
     }
 
     private function userHasActiveAccess(User $user): bool
     {
-        foreach (['model_has_roles', 'model_has_permissions'] as $table) {
-            if (! Schema::hasTable($table)) {
-                continue;
-            }
-
-            $exists = DB::table($table)
-                ->where('model_type', $user->getMorphClass())
-                ->where('model_id', $user->id)
-                ->exists();
-
-            if ($exists) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function scrubQueueTable(string $table, array $needles, bool $dryRun): int
-    {
-        if ($needles === [] || ! Schema::hasTable($table)) {
-            return 0;
-        }
-
-        $count = 0;
-
-        DB::table($table)
-            ->select('id', 'payload')
-            ->orderBy('id')
-            ->chunkById(500, function ($rows) use ($table, $needles, $dryRun, &$count): void {
-                $ids = [];
-
-                foreach ($rows as $row) {
-                    if ($this->containsAny((string) $row->payload, $needles)) {
-                        $ids[] = $row->id;
-                        $count++;
-                    }
-                }
-
-                if (! $dryRun && $ids !== []) {
-                    DB::table($table)->whereIn('id', $ids)->delete();
-                }
-            });
-
-        return $count;
+        return $this->db->userHasAccessLinks($user);
     }
 
     /**
@@ -1019,11 +866,11 @@ class PrivacyRetentionService
         ?int $requestId = null,
         ?string $evidencePath = null
     ): void {
-        if (! Schema::hasTable('privacy_audit_logs')) {
+        if (! $this->db->hasTable('privacy_audit_logs')) {
             return;
         }
 
-        PrivacyAuditLog::create([
+        $this->db->createAuditLog([
             'data_subject_request_id' => $requestId,
             'action' => $action,
             'entity' => $entity,

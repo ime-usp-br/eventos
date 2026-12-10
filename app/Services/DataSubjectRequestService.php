@@ -7,21 +7,27 @@ use App\Models\CommitteeMember;
 use App\Models\DataSubjectRequest;
 use App\Models\Defense;
 use App\Models\Event;
-use App\Models\PrivacyAuditLog;
 use App\Models\Registration;
 use App\Models\Student;
 use App\Models\Thesis;
 use App\Models\User;
+use App\Services\Privacy\PrivacyDatabaseAdapter;
+use App\Services\Privacy\PrivacyLogAdapter;
+use App\Services\Privacy\PrivacyQueueAdapter;
+use App\Services\Privacy\PrivacyStorageAdapter;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
 class DataSubjectRequestService
 {
-    public function __construct(private PrivacyRetentionService $retention)
-    {
+    public function __construct(
+        private PrivacyRetentionService $retention,
+        private PrivacyDatabaseAdapter $db,
+        private PrivacyStorageAdapter $storage,
+        private PrivacyLogAdapter $logs,
+        private PrivacyQueueAdapter $queues,
+    ) {
     }
 
     /**
@@ -57,7 +63,7 @@ class DataSubjectRequestService
                 return $this->result($subject, $requestType, $receivedAt, $dueAt, $export, null, null, true);
             }
 
-            $request = DataSubjectRequest::create([
+            $request = $this->db->createDataSubjectRequest([
                 'request_type' => $requestType,
                 'subject_type' => $subject['type'],
                 'subject_id' => (string) $subject['id'],
@@ -70,11 +76,11 @@ class DataSubjectRequestService
             ]);
 
             $relative = $this->storeEvidence($export, $requestType, $subject, $evidencePath);
-            $request->forceFill([
+            $this->db->saveModel($request->forceFill([
                 'status' => $requestType === 'correction' ? 'received' : 'completed',
                 'completed_at' => $requestType === 'correction' ? null : now(),
                 'evidence_path' => $relative,
-            ])->save();
+            ]));
 
             $this->audit(
                 $requestType === 'correction' ? 'dsar_correction' : 'dsar_export',
@@ -95,7 +101,7 @@ class DataSubjectRequestService
             return $this->result($subject, $requestType, $receivedAt, $dueAt, null, null, null, true, $result);
         }
 
-        $request = DataSubjectRequest::create([
+        $request = $this->db->createDataSubjectRequest([
             'request_type' => $requestType,
             'subject_type' => $subject['type'],
             'subject_id' => (string) $subject['id'],
@@ -108,7 +114,7 @@ class DataSubjectRequestService
         ]);
 
         try {
-            $result = DB::transaction(
+            $result = $this->db->transaction(
                 fn (): array => $this->performDeletion($subject, false, $operator, $requestType, $request->id)
             );
         } catch (Throwable $exception) {
@@ -133,11 +139,11 @@ class DataSubjectRequestService
 
         try {
             $relative = $this->storeEvidence($export, $requestType, $subject, $evidencePath);
-            $request->forceFill([
+            $this->db->saveModel($request->forceFill([
                 'status' => 'completed',
                 'completed_at' => now(),
                 'evidence_path' => $relative,
-            ])->save();
+            ]));
         } catch (Throwable $exception) {
             $this->recordFailure($request, $subject, $operator, $exception);
 
@@ -172,9 +178,9 @@ class DataSubjectRequestService
         string $operator,
         Throwable $exception
     ): void {
-        $request->forceFill(['status' => 'failed'])->save();
+        $this->db->saveModel($request->forceFill(['status' => 'failed']));
 
-        PrivacyAuditLog::create([
+        $this->db->createAuditLog([
             'data_subject_request_id' => $request->id,
             'action' => $request->request_type === 'anonymization' ? 'dsar_anonymize' : 'dsar_delete',
             'entity' => 'dsar',
@@ -218,9 +224,9 @@ class DataSubjectRequestService
 
         foreach ($candidates as $type) {
             $model = match ($type) {
-                'registration' => Registration::query()->find($subjectId),
-                'user' => User::query()->find($subjectId),
-                'student' => Student::query()->find($subjectId),
+                'registration' => $this->db->findRegistration($subjectId),
+                'user' => $this->db->findUser($subjectId),
+                'student' => $this->db->findStudent($subjectId),
                 default => null,
             };
 
@@ -252,8 +258,8 @@ class DataSubjectRequestService
                 'advisors' => $this->advisorsFor($subject),
                 'committee_members' => $this->committeeMembersFor($subject),
                 'users' => $this->usersFor($subject),
-                'logs' => $this->retention->scanLogsContaining($needles),
-                'queues' => $this->retention->queueMatches($needles),
+                'logs' => $this->logs->scan($needles),
+                'queues' => ['files' => 0, 'matches' => $this->queues->matches($needles)],
                 'backups' => $this->backupsHandling(),
                 'google_calendar' => $this->googleHandling(),
                 default => [],
@@ -349,7 +355,7 @@ class DataSubjectRequestService
             return collect([$registration]);
         }
 
-        return Registration::query()->where('email', $email)->get();
+        return $this->db->registrationsByEmail($email);
     }
 
     /**
@@ -413,9 +419,7 @@ class DataSubjectRequestService
         }
 
         if ($model instanceof User) {
-            return Registration::query()
-                ->where('email', $model->email)
-                ->get()
+            return $this->db->registrationsByEmail((string) $model->email)
                 ->map(fn (Registration $registration) => $registration->getAttributes())
                 ->all();
         }
@@ -430,17 +434,16 @@ class DataSubjectRequestService
     private function attachmentsFor(array $subject): array
     {
         $model = $subject['model'];
-        $query = Attachment::query();
 
         if ($model instanceof Registration) {
-            $query->where('eventoID', $model->eventoID);
+            $attachments = $this->db->attachmentsForEvent((int) $model->eventoID);
         } elseif ($model instanceof User) {
-            $query->whereIn('eventoID', Event::query()->where('cadastradorID', $model->id)->pluck('id')->all());
+            $attachments = $this->db->attachmentsForUser($model);
         } else {
             return [];
         }
 
-        return $query->get()
+        return $attachments
             ->map(fn (Attachment $attachment) => $attachment->only(['id', 'nome', 'caminhoArquivo', 'link', 'eventoID']))
             ->all();
     }
@@ -458,10 +461,7 @@ class DataSubjectRequestService
         }
 
         if ($model instanceof User) {
-            return Event::query()
-                ->where('cadastradorID', $model->id)
-                ->orWhere('moderadorID', $model->id)
-                ->get()
+            return $this->db->eventsForUser($model)
                 ->map(fn (Event $event) => $event->getAttributes())
                 ->all();
         }
@@ -481,9 +481,7 @@ class DataSubjectRequestService
             return [];
         }
 
-        return Defense::query()
-            ->where('alunoID', $model->id)
-            ->get()
+        return $this->db->defensesForStudent((int) $model->id)
             ->map(fn (Defense $defense) => $defense->getAttributes())
             ->all();
     }
@@ -500,9 +498,7 @@ class DataSubjectRequestService
             return [];
         }
 
-        return Thesis::query()
-            ->where('alunoID', $model->id)
-            ->get()
+        return $this->db->thesesForStudent((int) $model->id)
             ->map(fn (Thesis $thesis) => $thesis->getAttributes())
             ->all();
     }
@@ -530,8 +526,7 @@ class DataSubjectRequestService
             return [];
         }
 
-        return $model->orientadores()
-            ->get()
+        return $this->db->advisorsForStudent($model)
             ->map(fn ($advisor) => $advisor->getAttributes())
             ->all();
     }
@@ -548,12 +543,10 @@ class DataSubjectRequestService
             return [];
         }
 
-        $defenseIds = Defense::query()->where('alunoID', $model->id)->pluck('id')->all();
-        $committeeIds = DB::table('committees')->whereIn('defesaID', $defenseIds)->pluck('id')->all();
+        $defenseIds = $this->db->defensesForStudent((int) $model->id)->pluck('id')->all();
+        $committeeIds = $this->db->committeeIdsForDefenses($defenseIds);
 
-        return CommitteeMember::query()
-            ->whereIn('bancaID', $committeeIds)
-            ->get()
+        return $this->db->committeeMembersForCommittees($committeeIds)
             ->map(fn (CommitteeMember $member) => $member->getAttributes())
             ->all();
     }
@@ -571,9 +564,7 @@ class DataSubjectRequestService
         }
 
         if ($model instanceof Registration) {
-            return User::query()
-                ->where('email', $model->email)
-                ->get()
+            return $this->db->usersByEmail((string) $model->email)
                 ->map(fn (User $user) => $user->only(['id', 'name', 'email', 'codpes', 'created_at', 'updated_at']))
                 ->all();
         }
@@ -602,10 +593,10 @@ class DataSubjectRequestService
             default => [],
         };
 
-        return array_values(array_filter(array_map(
+        return array_values(array_unique(array_filter(array_map(
             fn ($value) => is_string($value) ? trim($value) : null,
             $values
-        ), fn ($value) => is_string($value) && mb_strlen($value) >= 4));
+        ), fn ($value) => is_string($value) && mb_strlen($value) >= 4)));
     }
 
     /**
@@ -661,7 +652,7 @@ class DataSubjectRequestService
         );
 
         $relative = ltrim($relative, '/');
-        Storage::disk('local')->put(
+        $this->storage->put(
             $relative,
             json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}'
         );
@@ -683,7 +674,7 @@ class DataSubjectRequestService
         string $evidencePath,
         int $requestId
     ): void {
-        PrivacyAuditLog::create([
+        $this->db->createAuditLog([
             'data_subject_request_id' => $requestId,
             'action' => $action,
             'entity' => 'dsar',
