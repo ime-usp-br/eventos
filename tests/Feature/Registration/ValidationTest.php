@@ -33,15 +33,54 @@ class ValidationTest extends TestCase
             'phone' => '+55 11 99999-0000',
             'affiliation' => 'Instituto de Teste',
             'position' => 'Professor',
-            'department' => 'Matemática',
             'cep' => '05508-090',
+            'privacy_consent' => '1',
+            'consent_version' => Registration::privacyNoticeVersion(),
+        ];
+    }
+
+    public function test_registration_without_removed_address_fields_is_accepted(): void
+    {
+        Mail::fake();
+
+        $event = $this->openEvent();
+
+        $this->post(route('registration.store', $event->slug), $this->validRegistration())
+            ->assertRedirect('/');
+
+        $registration = Registration::firstOrFail();
+        $this->assertSame('05508-090', $registration->cep);
+        $this->assertNull($registration->department);
+        $this->assertNull($registration->address);
+        $this->assertNull($registration->city);
+        $this->assertNull($registration->state);
+        $this->assertNull($registration->country);
+    }
+
+    public function test_removed_address_fields_are_not_persisted_even_when_submitted(): void
+    {
+        Mail::fake();
+
+        $event = $this->openEvent();
+
+        $payload = array_merge($this->validRegistration(), [
+            'department' => 'Matemática',
             'address' => 'Rua do Matão, 1010',
             'city' => 'São Paulo',
             'state' => 'SP',
             'country' => 'Brasil',
-            'privacy_consent' => '1',
-            'consent_version' => Registration::privacyNoticeVersion(),
-        ];
+        ]);
+
+        $this->post(route('registration.store', $event->slug), $payload)
+            ->assertRedirect('/');
+
+        $registration = Registration::firstOrFail();
+        $this->assertSame('05508-090', $registration->cep);
+        $this->assertNull($registration->department);
+        $this->assertNull($registration->address);
+        $this->assertNull($registration->city);
+        $this->assertNull($registration->state);
+        $this->assertNull($registration->country);
     }
 
     public function test_invalid_email_is_rejected_by_the_form_request()

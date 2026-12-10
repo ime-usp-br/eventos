@@ -85,14 +85,16 @@
                         </div>        
                     </div>
 
-                    <div class="row custom-form-group d-flex align-items-center">
-                        <div class="col-12 col-md-auto text-md-right">
-                            <label>Departamento (Department):</label>
+                    @if(! is_null($inscrito->department))
+                        <div class="row custom-form-group d-flex align-items-center">
+                            <div class="col-12 col-md-auto text-md-right">
+                                <label>Departamento (Department):</label>
+                            </div>
+                            <div class="col-12 col-md">
+                                {{ $inscrito->department }}
+                            </div>        
                         </div>
-                        <div class="col-12 col-md">
-                            {{ $inscrito->department }}
-                        </div>        
-                    </div>
+                    @endif
 
                     <div class="row custom-form-group d-flex align-items-center">
                         <div class="col-12 col-md-auto text-md-right">
@@ -103,41 +105,49 @@
                         </div>        
                     </div>
 
-                    <div class="row custom-form-group d-flex align-items-center">
-                        <div class="col-12 col-md-auto text-md-right">
-                            <label>Endereço (Address):</label>
+                    @if(! is_null($inscrito->address))
+                        <div class="row custom-form-group d-flex align-items-center">
+                            <div class="col-12 col-md-auto text-md-right">
+                                <label>Endereço (Address):</label>
+                            </div>
+                            <div class="col-12 col-md">
+                                {{ $inscrito->address }}
+                            </div>        
                         </div>
-                        <div class="col-12 col-md">
-                            {{ $inscrito->address }}
-                        </div>        
-                    </div>
+                    @endif
 
-                    <div class="row custom-form-group d-flex align-items-center">
-                        <div class="col-12 col-md-auto text-md-right">
-                            <label>Cidade (City):</label>
+                    @if(! is_null($inscrito->city))
+                        <div class="row custom-form-group d-flex align-items-center">
+                            <div class="col-12 col-md-auto text-md-right">
+                                <label>Cidade (City):</label>
+                            </div>
+                            <div class="col-12 col-md">
+                                {{ $inscrito->city }}
+                            </div>        
                         </div>
-                        <div class="col-12 col-md">
-                            {{ $inscrito->city }}
-                        </div>        
-                    </div>
+                    @endif
 
-                    <div class="row custom-form-group d-flex align-items-center">
-                        <div class="col-12 col-md-auto text-md-right">
-                            <label>Estado (State):</label>
+                    @if(! is_null($inscrito->state))
+                        <div class="row custom-form-group d-flex align-items-center">
+                            <div class="col-12 col-md-auto text-md-right">
+                                <label>Estado (State):</label>
+                            </div>
+                            <div class="col-12 col-md">
+                                {{ $inscrito->state }}
+                            </div>        
                         </div>
-                        <div class="col-12 col-md">
-                            {{ $inscrito->state }}
-                        </div>        
-                    </div>
+                    @endif
 
-                    <div class="row custom-form-group d-flex align-items-center">
-                        <div class="col-12 col-md-auto text-md-right">
-                            <label>País (Country):</label>
+                    @if(! is_null($inscrito->country))
+                        <div class="row custom-form-group d-flex align-items-center">
+                            <div class="col-12 col-md-auto text-md-right">
+                                <label>País (Country):</label>
+                            </div>
+                            <div class="col-12 col-md">
+                                {{ $inscrito->country }}
+                            </div>        
                         </div>
-                        <div class="col-12 col-md">
-                            {{ $inscrito->country }}
-                        </div>        
-                    </div>
+                    @endif
                 </div>
             </div>
         </div>

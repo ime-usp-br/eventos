@@ -31,6 +31,9 @@
                         <div class="col-lg lg-pb-3">
                             <label for="local">Local:</label> {{$evento->local->nome}}
                         </div>
+                        <div class="col-lg lg-pb-3">
+                            <label for="country">País:</label> <span id="country">Brasil</span>
+                        </div>
                         <div class="col-lg">
                             <label for="url">URL:</label> {{$evento->url}}
                         </div>
@@ -196,72 +199,12 @@
 
                 <div class="row custom-form-group d-flex align-items-center">
                     <div class="col-12 col-md-auto text-md-right">
-                        <label for="department">Departamento (Department):</label>
-                    </div>
-                    <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="department" id="department" required maxlength="255" value="{{ old('department') ?? '' }}" @error('department') aria-invalid="true" aria-describedby="department-error" @enderror>
-                        @error('department')
-                            <span id="department-error" class="text-danger d-block" role="alert">{{ $message }}</span>
-                        @enderror
-                    </div>        
-                </div>
-
-                <div class="row custom-form-group d-flex align-items-center">
-                    <div class="col-12 col-md-auto text-md-right">
                         <label for="cep">CEP (Postal Code):</label>
                     </div>
                     <div class="col-12 col-md">
                         <input class="custom-form-control" type="text" name="cep" id="cep" required maxlength="255" value="{{ old('cep') ?? '' }}" @error('cep') aria-invalid="true" aria-describedby="cep-error" @enderror>
                         @error('cep')
                             <span id="cep-error" class="text-danger d-block" role="alert">{{ $message }}</span>
-                        @enderror
-                    </div>        
-                </div>
-
-                <div class="row custom-form-group d-flex align-items-center">
-                    <div class="col-12 col-md-auto text-md-right">
-                        <label for="address">Endereço (Address):</label>
-                    </div>
-                    <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="address" id="address" required maxlength="255" value="{{ old('address') ?? '' }}" @error('address') aria-invalid="true" aria-describedby="address-error" @enderror>
-                        @error('address')
-                            <span id="address-error" class="text-danger d-block" role="alert">{{ $message }}</span>
-                        @enderror
-                    </div>        
-                </div>
-
-                <div class="row custom-form-group d-flex align-items-center">
-                    <div class="col-12 col-md-auto text-md-right">
-                        <label for="city">Cidade (City):</label>
-                    </div>
-                    <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="city" id="city" required maxlength="255" value="{{ old('city') ?? '' }}" @error('city') aria-invalid="true" aria-describedby="city-error" @enderror>
-                        @error('city')
-                            <span id="city-error" class="text-danger d-block" role="alert">{{ $message }}</span>
-                        @enderror
-                    </div>        
-                </div>
-
-                <div class="row custom-form-group d-flex align-items-center">
-                    <div class="col-12 col-md-auto text-md-right">
-                        <label for="state">Estado (State):</label>
-                    </div>
-                    <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="state" id="state" required maxlength="255" value="{{ old('state') ?? '' }}" @error('state') aria-invalid="true" aria-describedby="state-error" @enderror>
-                        @error('state')
-                            <span id="state-error" class="text-danger d-block" role="alert">{{ $message }}</span>
-                        @enderror
-                    </div>        
-                </div>
-
-                <div class="row custom-form-group d-flex align-items-center">
-                    <div class="col-12 col-md-auto text-md-right">
-                        <label for="country">País (Country):</label>
-                    </div>
-                    <div class="col-12 col-md">
-                        <input class="custom-form-control" type="text" name="country" id="country" required maxlength="255" value="{{ old('country') ?? '' }}" @error('country') aria-invalid="true" aria-describedby="country-error" @enderror>
-                        @error('country')
-                            <span id="country-error" class="text-danger d-block" role="alert">{{ $message }}</span>
                         @enderror
                     </div>        
                 </div>
@@ -354,22 +297,7 @@ $(document).ready(function() {
       position: {
         required: true
       },
-      department: {
-        required: true
-      },
       cep: {
-        required: true
-      },
-      address: {
-        required: true
-      },
-      city: {
-        required: true
-      },
-      state: {
-        required: true
-      },
-      country: {
         required: true
       },
       privacy_consent: {
@@ -403,26 +331,11 @@ $(document).ready(function() {
       position: {
         required: "Por favor, informe o vínculo"
       },
-      department: {
-        required: "Por favor, informe o departamento"
-      },
       cep: {
         required: "Por favor, informe o CEP"
       },
-      address: {
-        required: "Por favor, informe o endereço"
-      },
-      city: {
-        required: "Por favor, informe a cidade"
-      },
-      state: {
-        required: "Por favor, informe o estado"
-      },
-      country: {
-        required: "Por favor, informe o país"
-      },
       privacy_consent: {
-        required: "É necessário aceitar o aviso de privacidade para concluir a inscrição"
+        required: "É necessário declarar ciência do aviso de privacidade para concluir a inscrição"
       }
     },
     errorPlacement: function(error, element) {

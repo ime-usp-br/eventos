@@ -34,12 +34,7 @@ class RegistrationFlowTest extends TestCase
             'phone' => '+55 11 99999-0000',
             'affiliation' => 'Instituto de Teste',
             'position' => 'Professor',
-            'department' => 'Matemática',
             'cep' => '05508-090',
-            'address' => 'Rua do Matão, 1010',
-            'city' => 'São Paulo',
-            'state' => 'SP',
-            'country' => 'Brasil',
             'privacy_consent' => '1',
             'consent_version' => Registration::privacyNoticeVersion(),
         ];
@@ -69,6 +64,12 @@ class RegistrationFlowTest extends TestCase
             'eventoID' => $event->id,
             'email' => 'inscrito@example.test',
             'fullName' => 'Inscrito de Teste',
+            'cep' => '05508-090',
+            'department' => null,
+            'address' => null,
+            'city' => null,
+            'state' => null,
+            'country' => null,
         ]);
 
         Mail::assertQueued(NotifyAboutRegistration::class, function ($mail) {
@@ -92,12 +93,9 @@ class RegistrationFlowTest extends TestCase
             'phone',
             'affiliation',
             'position',
-            'department',
             'cep',
-            'address',
-            'city',
-            'state',
-            'country',
+            'privacy_consent',
+            'consent_version',
         ]);
 
         $this->assertSame(0, Registration::count());

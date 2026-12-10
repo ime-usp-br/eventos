@@ -1,6 +1,6 @@
 # Aviso de privacidade e base legal da inscrição pública — Eventos IME
 
-> **Versão:** 2026.1
+> **Versão:** 2026.2
 > **Etapa:** `ETP-022` — Aviso de privacidade, base legal e consentimento versionado na inscrição
 > **Normativa:** `INV-004`, `RGN-012`, `CTN-012`
 > **Decisão de origem:** `DOS-011` (Opção B — manter os campos com aviso de privacidade e base legal documentada, com minimização)
@@ -35,10 +35,10 @@ Nenhum dado é utilizado para finalidade incompatível com as acima. A coleta é
 | `email` | Comunicação transacional da inscrição. |
 | `passport` / `rg` | Identificação de participantes estrangeiros e brasileiros, conforme o caso. |
 | `phone` | Contato operacional sobre o evento. |
-| `affiliation`, `position`, `department` | Contextualização institucional do participante. |
-| `cep`, `address`, `city`, `state`, `country` | Dados de endereço mantidos pela decisão `DOS-011` (Opção B) para a operação vigente. |
+| `affiliation`, `position` | Contextualização institucional do participante. |
+| `cep` | Único dado de endereço coletado, para logística e identificação regional do participante. |
 
-O aviso e a minimização não removem campos mantidos pela decisão `DOS-011`; qualquer redução futura depende de nova deliberação.
+Os campos residenciais completos (`address`, `city`, `state`, `country`) e `department` deixaram de ser coletados na ficha pública por decisão de minimização. As colunas permanecem no banco, anuláveis, apenas para preservar a leitura dos registros históricos; novas inscrições não os preenchem.
 
 ## 4. Base legal
 
@@ -46,7 +46,7 @@ O aviso e a minimização não removem campos mantidos pela decisão `DOS-011`; 
 - **Consentimento específico** (LGPD, art. 7º, I) apenas para finalidades opcionais que dele dependam, quando houver, com possibilidade de revogação a qualquer momento.
 - **Obrigação legal ou regulatória** (LGPD, art. 7º, II), quando aplicável à comprovação de participação.
 
-O consentimento **não** é usado como base universal: a inscrição em si e as comunicações transacionais apoiam-se na execução de contrato/procedimentos preliminares. A versão do aviso aceita é registrada para fins de comprovação.
+O consentimento **não** é usado como base universal: a inscrição em si e as comunicações transacionais apoiam-se na execução de contrato/procedimentos preliminares. A confirmação exigida no formulário é uma **declaração de ciência** do aviso sob essa base contratual, e não um consentimento compulsório; a versão do aviso declarada é registrada para fins de comprovação.
 
 ## 5. Retenção e descarte
 
@@ -56,10 +56,10 @@ Os dados de inscrição seguem a política de retenção por entidade definida e
 
 O titular pode solicitar, pelo canal indicado, acesso, correção, portabilidade, anonimização, eliminação de dados desnecessários ou excessivos e revogação de consentimento, observados os prazos legais e a guarda obrigatória. Os pedidos são atendidos com trilha e SLA conforme `docs/governance/retencao-e-dsar.md`.
 
-## 7. Versionamento e evidência de aceite
+## 7. Versionamento e evidência de ciência
 
-- A versão vigente do aviso é `2026.1`, declarada em `lang/pt_BR/privacy.php` (`version`).
-- O formulário exibe o aviso, a finalidade e a base legal e exige o aceite expresso antes da submissão.
-- Na submissão, `RegistrationController@store` persiste `consent_version` (versão aceita) e `consent_at` (data e hora do aceite) em `registrations`.
-- O servidor rejeita submissões sem aceite e versões de aviso desatualizadas, exigindo recarregamento do formulário.
-- Qualquer alteração relevante no texto deve incrementar a versão, preservando o histórico das versões anteriormente aceitas.
+- A versão vigente do aviso é `2026.2`, declarada em `lang/pt_BR/privacy.php` (`version`).
+- O formulário exibe o aviso, a finalidade e a base legal contratual e exige a declaração de ciência antes da submissão.
+- Na submissão, `RegistrationController@store` persiste `consent_version` (versão do aviso declarada) e `consent_at` (data e hora da declaração) em `registrations`. Os nomes das colunas são históricos; seu conteúdo representa a ciência versionada do aviso.
+- O servidor rejeita submissões sem a declaração de ciência e versões de aviso desatualizadas, exigindo recarregamento do formulário.
+- Qualquer alteração relevante no texto deve incrementar a versão, preservando o histórico das versões anteriormente declaradas.

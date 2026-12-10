@@ -6,6 +6,7 @@ use App\Mail\NotifyAboutRegistration;
 use App\Models\Event;
 use App\Models\Registration;
 use Database\Factories\EventFactory;
+use Database\Factories\RegistrationFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -34,12 +35,7 @@ class PrivacyNoticeTest extends TestCase
             'phone' => '+55 11 99999-0000',
             'affiliation' => 'Instituto de Teste',
             'position' => 'Professor',
-            'department' => 'Matemática',
             'cep' => '05508-090',
-            'address' => 'Rua do Matão, 1010',
-            'city' => 'São Paulo',
-            'state' => 'SP',
-            'country' => 'Brasil',
         ];
     }
 
@@ -51,8 +47,23 @@ class PrivacyNoticeTest extends TestCase
             ->assertOk()
             ->assertSee('Aviso de Privacidade')
             ->assertSee('Base legal')
+            ->assertSee('Declaro ciência do Aviso de Privacidade')
             ->assertSee('privacy_consent')
             ->assertSee(Registration::privacyNoticeVersion());
+    }
+
+    public function test_registration_form_collects_only_cep_in_the_address_block(): void
+    {
+        $event = $this->openEvent();
+
+        $this->get(route('registration.create', $event->slug))
+            ->assertOk()
+            ->assertSee('name="cep"', false)
+            ->assertDontSee('name="department"', false)
+            ->assertDontSee('name="address"', false)
+            ->assertDontSee('name="city"', false)
+            ->assertDontSee('name="state"', false)
+            ->assertDontSee('name="country"', false);
     }
 
     public function test_registration_is_rejected_without_privacy_acceptance(): void
@@ -95,6 +106,27 @@ class PrivacyNoticeTest extends TestCase
         $this->assertSame(Registration::privacyNoticeVersion(), $registration->consent_version);
 
         Mail::assertQueued(NotifyAboutRegistration::class);
+    }
+
+    public function test_legacy_registration_with_full_address_remains_readable(): void
+    {
+        $event = $this->openEvent();
+
+        $registration = RegistrationFactory::new()->create([
+            'eventoID' => $event->id,
+            'department' => 'Matemática',
+            'address' => 'Rua Antiga, 100',
+            'city' => 'São Paulo',
+            'state' => 'SP',
+            'country' => 'Brasil',
+        ]);
+
+        $this->actingAs($event->criador)
+            ->get(route('registration.show', $registration))
+            ->assertOk()
+            ->assertSee('Rua Antiga, 100')
+            ->assertSee('Matemática')
+            ->assertSee($registration->cep);
     }
 
     public function test_registration_is_rejected_when_notice_version_is_stale(): void

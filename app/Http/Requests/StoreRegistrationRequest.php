@@ -35,12 +35,7 @@ class StoreRegistrationRequest extends FormRequest
             "phone" => "required|string|max:255",
             "affiliation" => "required|string|max:255",
             "position" => "required|string|max:255",
-            "department" => "required|string|max:255",
             "cep" => "required|string|max:255",
-            "address" => "required|string|max:255",
-            "city" => "required|string|max:255",
-            "state" => "required|string|max:255",
-            "country" => "required|string|max:255",
             "privacy_consent" => "required|accepted",
             "consent_version" => [
                 "required",
@@ -58,8 +53,8 @@ class StoreRegistrationRequest extends FormRequest
     public function messages()
     {
         return [
-            "privacy_consent.required" => "É necessário ler e aceitar o aviso de privacidade para concluir a inscrição.",
-            "privacy_consent.accepted" => "É necessário aceitar o aviso de privacidade para concluir a inscrição.",
+            "privacy_consent.required" => "É necessário declarar ciência do aviso de privacidade para concluir a inscrição.",
+            "privacy_consent.accepted" => "É necessário declarar ciência do aviso de privacidade para concluir a inscrição.",
             "consent_version.required" => "A versão do aviso de privacidade não foi informada.",
             "consent_version.in" => "A versão do aviso de privacidade expirou. Recarregue o formulário e tente novamente.",
         ];

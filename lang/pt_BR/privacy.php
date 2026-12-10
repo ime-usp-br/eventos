@@ -14,7 +14,7 @@ return [
     |
     */
 
-    'version' => '2026.1',
+    'version' => '2026.2',
 
     'registration' => [
         'title' => 'Aviso de Privacidade e Base Legal da Inscrição',
@@ -27,7 +27,7 @@ return [
         'retention' => 'Os dados são mantidos pelo prazo definido na política de retenção por evento e, ao fim do prazo, são expurgados; consulte a política de retenção e DSAR.',
         'rights_label' => 'Direitos do titular',
         'rights' => 'Você pode solicitar acesso, correção, portabilidade e exclusão pelo canal privacidade@ime.usp.br.',
-        'consent_label' => 'Li e compreendi o Aviso de Privacidade e a base legal acima para a finalidade desta inscrição.',
+        'consent_label' => 'Declaro ciência do Aviso de Privacidade e da base legal contratual acima (execução de contrato ou de procedimentos preliminares) para a finalidade desta inscrição.',
         'version_label' => 'Versão do aviso',
     ],
 
