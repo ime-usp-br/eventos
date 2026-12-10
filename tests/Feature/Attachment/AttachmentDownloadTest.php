@@ -16,7 +16,7 @@ class AttachmentDownloadTest extends TestCase
     {
         Storage::fake('local');
 
-        $event = EventFactory::new()->create();
+        $event = EventFactory::new()->create(['aprovado' => true]);
         $path = 'attachments/documento.pdf';
 
         Storage::disk('local')->put($path, 'conteúdo do anexo de teste');
@@ -37,7 +37,7 @@ class AttachmentDownloadTest extends TestCase
     {
         Storage::fake('local');
 
-        $event = EventFactory::new()->create();
+        $event = EventFactory::new()->create(['aprovado' => true]);
         $path = 'attachments/relatorio.pdf';
 
         Storage::disk('local')->put($path, 'relatório de teste');

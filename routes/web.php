@@ -112,7 +112,9 @@ Route::middleware('auth')->group(function () {
 Route::get('/events/{event}', [EventController::class, 'show'])->name('events.show');
 
 Route::get("/attachment/download/{attachment}",[AttachmentController::class, "download"])->name("attachments.download");
-Route::delete("/attachment/{attachment}",[AttachmentController::class, "destroy"])->name("attachments.destroy");
+Route::delete("/attachment/{attachment}",[AttachmentController::class, "destroy"])
+    ->name("attachments.destroy")
+    ->middleware(['auth', 'can:delete,attachment']);
 
 Route::get("/api/eventos", [ApiController::class, "getAllEvents"]);
 Route::get("/api/defesas", [ApiController::class, "getAllDefenses"]);

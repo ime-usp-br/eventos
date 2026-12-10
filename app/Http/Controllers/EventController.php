@@ -180,7 +180,10 @@ class EventController extends Controller
             if($moderadores){
                 foreach($moderadores as $moderador){
                     Mail::to($moderador->email)->send(new NotifyModeratorAboutEvent($moderador, $evento,
-                        URL::signedRoute("events.show", ["event"=>$evento->id])));
+                        URL::temporarySignedRoute("events.show", now()->addDays(7), [
+                            "event"=>$evento->id,
+                            "usuario"=>$moderador->id,
+                        ])));
                 }
             }
         }
@@ -198,11 +201,23 @@ class EventController extends Controller
     public function show(Request $request, Event $event)
     {
         if($request->has("signature")){
-            if($request->hasValidSignature()){
-                $hasValidSignature = true;
-            }else{
+            if(! $request->hasValidSignature()){
                 abort(403, "O link de acesso ao evento é inválido ou expirou.");
             }
+
+            $usuarioVinculado = $request->input("usuario");
+
+            if($usuarioVinculado !== null){
+                if(! Auth::check()){
+                    return redirect("/login");
+                }
+
+                if((int) Auth::id() !== (int) $usuarioVinculado){
+                    abort(403, "Este link de acesso pertence a outro usuário.");
+                }
+            }
+
+            $hasValidSignature = true;
         }elseif(Auth::check()){
             if(Auth::user()->hasRole(["Administrador", "Moderador"])){
                 $hasValidSignature = false;

@@ -55,7 +55,7 @@ class AttachmentPathTest extends TestCase
         $this->assertFalse(str_starts_with($attachment->caminhoArquivo, DIRECTORY_SEPARATOR));
         $this->assertTrue(Storage::disk('local')->exists($attachment->caminhoArquivo));
 
-        $this->get(route('attachments.download', $attachment))
+        $this->actingAs($user)->get(route('attachments.download', $attachment))
             ->assertOk()
             ->assertDownload('programa.pdf');
     }

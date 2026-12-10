@@ -6,6 +6,7 @@ use App\Models\Attachment;
 use App\Services\PrivacyRetentionService;
 use Illuminate\Http\Request;
 use App\Http\Requests\DownloadAttachmentRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Auth;
 
@@ -101,6 +102,8 @@ class AttachmentController extends Controller
 
     public function download(Attachment $attachment)
     {
+        Gate::authorize('download', $attachment);
+
         $disk = Storage::disk('local');
         $path = $this->relativePath($attachment->caminhoArquivo, $disk);
 

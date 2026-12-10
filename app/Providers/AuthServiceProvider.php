@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\Attachment;
 use App\Models\Defense;
 use App\Models\Event;
 use App\Models\Registration;
 use App\Models\User;
+use App\Policies\AttachmentPolicy;
 use App\Policies\DefensePolicy;
 use App\Policies\EventPolicy;
 use App\Policies\RegistrationPolicy;
@@ -22,6 +24,7 @@ class AuthServiceProvider extends ServiceProvider
      * @var array<class-string, class-string>
      */
     protected $policies = [
+        Attachment::class => AttachmentPolicy::class,
         Event::class => EventPolicy::class,
         Defense::class => DefensePolicy::class,
         Registration::class => RegistrationPolicy::class,
