@@ -303,22 +303,7 @@ class PrivacyRetentionService
         }
 
         if (! $dryRun) {
-            $registration->forceFill([
-                'fullName' => self::ANONYMIZED_NAME,
-                'nickname' => self::ANONYMIZED_NAME,
-                'email' => 'anonimizado+'.$registration->id.'@anonimizado.local',
-                'passport' => null,
-                'rg' => null,
-                'phone' => '0000000000',
-                'affiliation' => self::ANONYMIZED_NAME,
-                'position' => self::ANONYMIZED_NAME,
-                'department' => self::ANONYMIZED_NAME,
-                'cep' => '00000000',
-                'address' => self::ANONYMIZED_NAME,
-                'city' => self::ANONYMIZED_NAME,
-                'state' => 'NI',
-                'country' => 'NI',
-            ]);
+            $registration->forceFill($this->anonymizedRegistrationAttributes($registration));
 
             $this->db->saveModel($registration);
 
@@ -335,6 +320,257 @@ class PrivacyRetentionService
         }
 
         return compact('queues', 'logs', 'attachments', 'files');
+    }
+
+    /**
+     * Reúne os elementos que a exclusão de evento precisa anonimizar e os
+     * efeitos externos que serão conciliados somente depois do commit.
+     *
+     * @return array{
+     *     event_id:int,
+     *     registrations:\Illuminate\Database\Eloquent\Collection<int,Registration>,
+     *     attachments:\Illuminate\Database\Eloquent\Collection<int,Attachment>,
+     *     paths:array<int,string>,
+     *     log_files:array<int,string>,
+     *     needles:array<int,string>
+     * }
+     */
+    public function eventDeletionContext(Event $event): array
+    {
+        $registrations = $event->inscritos()->get();
+        $attachments = $event->anexos()->get();
+        $needles = [];
+
+        foreach ($registrations as $registration) {
+            $needles = $this->mergeNeedles($needles, $this->registrationNeedles($registration));
+        }
+
+        $paths = [];
+
+        foreach ($attachments as $attachment) {
+            if (is_string($attachment->caminhoArquivo) && $attachment->caminhoArquivo !== '') {
+                $paths[] = $attachment->caminhoArquivo;
+            }
+        }
+
+        return [
+            'event_id' => (int) $event->getKey(),
+            'registrations' => $registrations,
+            'attachments' => $attachments,
+            'paths' => array_values(array_unique($paths)),
+            'log_files' => $this->logFilesContaining($needles),
+            'needles' => $needles,
+        ];
+    }
+
+    /**
+     * Acumula contextos de exclusão reavaliados dentro da transação, mantendo a
+     * trilha pós-commit sobre as linhas e arquivos que apareceram no intervalo.
+     *
+     * @param array<string,mixed> $base
+     * @param array<string,mixed> $extra
+     * @return array<string,mixed>
+     */
+    public function mergeEventDeletionContext(array $base, array $extra): array
+    {
+        $registrations = $base['registrations'];
+        $attachments = $base['attachments'];
+
+        foreach ($extra['registrations'] as $registration) {
+            $registrations->put($registration->getKey(), $registration);
+        }
+
+        foreach ($extra['attachments'] as $attachment) {
+            $attachments->put($attachment->getKey(), $attachment);
+        }
+
+        return [
+            'event_id' => (int) ($base['event_id'] ?? $extra['event_id']),
+            'registrations' => $registrations,
+            'attachments' => $attachments,
+            'paths' => array_values(array_unique(array_merge($base['paths'], $extra['paths']))),
+            'log_files' => array_values(array_unique(array_merge($base['log_files'], $extra['log_files']))),
+            'needles' => $this->mergeNeedles($base['needles'], $extra['needles']),
+        ];
+    }
+
+    /**
+     * Indica se ainda existem inscrições ou anexos vinculados ao evento.
+     */
+    public function eventHasPersonalData(Event $event): bool
+    {
+        return $event->inscritos()->exists() || $event->anexos()->exists();
+    }
+
+    /**
+     * Anonimiza apenas o estado de banco das inscrições do evento, desvinculando
+     * as linhas antes da remoção do evento. Efeitos externos ficam fora da
+     * transação e são conciliados por finalizeEventDeletion().
+     *
+     * @return array{registrations:int}
+     */
+    public function anonymizeEventRegistrations(Event $event, string $operator = 'system'): array
+    {
+        $registrations = $event->inscritos()->get();
+
+        foreach ($registrations as $registration) {
+            $registration->forceFill($this->anonymizedRegistrationAttributes($registration) + [
+                'eventoID' => null,
+            ]);
+
+            $this->db->saveModel($registration);
+
+            $this->audit(
+                'anonymize',
+                'registrations',
+                ['event_id' => (int) $event->getKey()],
+                __('Anonimização irreversível de inscrição por exclusão do evento.'),
+                'registration',
+                (string) $registration->id,
+                $operator
+            );
+        }
+
+        return ['registrations' => $registrations->count()];
+    }
+
+    /**
+     * Remove as linhas de anexo dentro da transação. Os arquivos permanecem no
+     * disco e na quarentena até a conclusão do commit.
+     */
+    public function deleteEventAttachmentRecords(Event $event): int
+    {
+        $attachments = $event->anexos()->get();
+
+        foreach ($attachments as $attachment) {
+            $this->db->deleteModel($attachment);
+        }
+
+        return $attachments->count();
+    }
+
+    /**
+     * Efeitos externos pós-commit da exclusão de evento: descarte definitivo dos
+     * arquivos, redação de logs e limpeza de payloads de fila.
+     *
+     * @param array<string,mixed> $context
+     * @return array{files:int,queues:int,logs:array}
+     */
+    public function finalizeEventDeletion(array $context, string $operator = 'system'): array
+    {
+        $files = 0;
+
+        foreach ($context['attachments'] as $attachment) {
+            $path = $attachment->caminhoArquivo;
+
+            if (! is_string($path) || $path === '') {
+                continue;
+            }
+
+            if ($this->storage->delete($path)) {
+                $files++;
+            }
+        }
+
+        $logs = $this->redactLogsContaining($context['needles']);
+        $queues = $this->scrubQueuesContaining($context['needles']);
+
+        $this->audit(
+            'delete',
+            'events',
+            [
+                'event_id' => (int) $context['event_id'],
+                'registrations' => $context['registrations']->count(),
+                'attachments' => $context['attachments']->count(),
+                'files' => $files,
+                'queues' => $queues,
+                'logs' => $logs,
+            ],
+            __('Exclusão de evento com anonimização prévia das inscrições.'),
+            'event',
+            (string) $context['event_id'],
+            $operator
+        );
+
+        return compact('files', 'queues', 'logs');
+    }
+
+    /**
+     * @return array<string,string|null>
+     */
+    private function anonymizedRegistrationAttributes(Registration $registration): array
+    {
+        return [
+            'fullName' => self::ANONYMIZED_NAME,
+            'nickname' => self::ANONYMIZED_NAME,
+            'email' => 'anonimizado+'.$registration->id.'@anonimizado.local',
+            'passport' => null,
+            'rg' => null,
+            'phone' => '0000000000',
+            'affiliation' => self::ANONYMIZED_NAME,
+            'position' => self::ANONYMIZED_NAME,
+            'department' => self::ANONYMIZED_NAME,
+            'cep' => '00000000',
+            'address' => self::ANONYMIZED_NAME,
+            'city' => self::ANONYMIZED_NAME,
+            'state' => 'NI',
+            'country' => 'NI',
+        ];
+    }
+
+    /**
+     * @return array<int,string>
+     */
+    private function registrationNeedles(Registration $registration): array
+    {
+        return $this->identifierNeedles([
+            $registration->email,
+            $registration->fullName,
+            $registration->phone,
+            $registration->passport,
+            $registration->rg,
+        ]);
+    }
+
+    /**
+     * @param array<int,string> $base
+     * @param array<int,string> $extra
+     * @return array<int,string>
+     */
+    private function mergeNeedles(array $base, array $extra): array
+    {
+        return array_values(array_unique(array_merge($base, $extra)));
+    }
+
+    /**
+     * @param array<int,string> $needles
+     * @return array<int,string>
+     */
+    private function logFilesContaining(array $needles): array
+    {
+        if ($needles === []) {
+            return [];
+        }
+
+        $matches = [];
+
+        foreach (glob(storage_path('logs').'/*.log') ?: [] as $file) {
+            $contents = @file_get_contents($file);
+
+            if ($contents === false) {
+                continue;
+            }
+
+            foreach ($needles as $needle) {
+                if ($needle !== '' && mb_stripos($contents, $needle) !== false) {
+                    $matches[] = $file;
+
+                    break;
+                }
+            }
+        }
+
+        return $matches;
     }
 
     /**
@@ -490,9 +726,7 @@ class PrivacyRetentionService
                 $this->applyAnonymization('committee_members', $member);
             }
 
-            foreach ($advisors as $advisor) {
-                $this->applyAnonymization('advisors', $advisor);
-            }
+            $student->markAdvisorLinksAnonymized();
 
             $this->audit(
                 $action,

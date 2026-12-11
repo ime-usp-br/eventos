@@ -20,8 +20,12 @@ use App\Models\User;
 use App\Models\Location;
 use App\Models\Kind;
 use App\Services\HtmlSanitizer;
+use App\Services\Privacy\PrivacyQuarantineManager;
+use App\Services\PrivacyRetentionService;
 use Carbon\Carbon;
+use RuntimeException;
 use Auth;
+use Throwable;
 
 class EventController extends Controller
 {
@@ -315,8 +319,11 @@ class EventController extends Controller
      * @param  \App\Models\Event  $event
      * @return \Illuminate\Http\Response
      */
-    public function destroy(Event $event)
-    {
+    public function destroy(
+        Event $event,
+        PrivacyRetentionService $retention,
+        PrivacyQuarantineManager $quarantine
+    ) {
         if(Auth::check()){
             if(!Auth::user()->hasRole(["Administrador", "Moderador"]) and $event->criador->id != Auth::user()->id){
                 abort(403, "Você não tem permissão para remover este evento.");
@@ -325,15 +332,91 @@ class EventController extends Controller
             return redirect("/login");
         }
 
-        foreach($event->anexos as $anexo){
-            Storage::delete($anexo->caminhoArquivo);
-            
-            $anexo->delete();
+        $operator = (string) (Auth::id() ?? 'system');
+        $reference = 'event-'.$event->getKey();
+        $context = $retention->eventDeletionContext($event);
+
+        $quarantine->begin($reference, [
+            'event_id' => (int) $event->getKey(),
+            'operator' => $operator,
+            'registrations' => $context['registrations']->count(),
+            'attachments' => $context['attachments']->count(),
+        ]);
+
+        $quarantine->stageFiles($reference, $context['paths']);
+        $quarantine->stageLogFiles($reference, $context['log_files']);
+
+        try {
+            DB::transaction(function () use ($event, $retention, $quarantine, $reference, $operator, &$context): void {
+                $locked = Event::whereKey($event->getKey())->lockForUpdate()->firstOrFail();
+                $stabilized = false;
+
+                for ($attempt = 0; $attempt < 10; $attempt++) {
+                    $pending = $retention->eventDeletionContext($locked);
+
+                    $quarantine->stageFiles($reference, $pending['paths']);
+                    $quarantine->stageLogFiles($reference, $pending['log_files']);
+                    $context = $retention->mergeEventDeletionContext($context, $pending);
+
+                    $retention->anonymizeEventRegistrations($locked, $operator);
+
+                    $lateArrivals = $retention->eventDeletionContext($locked);
+                    $quarantine->stageFiles($reference, $lateArrivals['paths']);
+                    $quarantine->stageLogFiles($reference, $lateArrivals['log_files']);
+                    $context = $retention->mergeEventDeletionContext($context, $lateArrivals);
+
+                    $retention->deleteEventAttachmentRecords($locked);
+
+                    if (! $retention->eventHasPersonalData($locked)) {
+                        $stabilized = true;
+
+                        break;
+                    }
+                }
+
+                if (! $stabilized) {
+                    throw new RuntimeException('Não foi possível estabilizar a anonimização das inscrições do evento.');
+                }
+
+                $locked->delete();
+            });
+        } catch (Throwable $exception) {
+            $this->rollbackEventDeletionQuarantine($quarantine, $reference, $exception);
+
+            throw $exception;
         }
 
-        $event->delete();
+        try {
+            $effects = $retention->finalizeEventDeletion($context, $operator);
+            $quarantine->reconcile($reference, $effects);
+        } catch (Throwable $exception) {
+            Log::warning('Falha ao conciliar efeitos externos da exclusão de evento.', [
+                'event_id' => $context['event_id'],
+                'error' => $exception->getMessage(),
+            ]);
+        }
 
         return redirect("/events");
+    }
+
+    /**
+     * Restaura os arquivos estagiados quando a transação de banco é revertida.
+     */
+    private function rollbackEventDeletionQuarantine(
+        PrivacyQuarantineManager $quarantine,
+        string $reference,
+        Throwable $exception
+    ): void {
+        try {
+            if ($quarantine->manifest($reference) !== null) {
+                $quarantine->rollback($reference, ['error' => $exception->getMessage()]);
+            }
+        } catch (Throwable $rollbackError) {
+            Log::error('Falha adicional ao reverter a quarentena da exclusão de evento.', [
+                'reference' => $reference,
+                'error' => $rollbackError->getMessage(),
+            ]);
+        }
     }
 
     public function aprovar(Request $request, Event $event)

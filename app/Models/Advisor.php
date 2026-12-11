@@ -27,6 +27,19 @@ class Advisor extends Model
 
     public function orientandos()
     {
-        return $this->belongsToMany(Student::class);
+        return $this->belongsToMany(Student::class)->withPivot('anonymized_at');
+    }
+
+    public function orientandosAtivos()
+    {
+        return $this->orientandos()->wherePivotNull('anonymized_at');
+    }
+
+    /**
+     * Indica se o orientador mantém vínculo não anonimizado com algum discente.
+     */
+    public function hasActiveOrientandos(): bool
+    {
+        return $this->orientandosAtivos()->exists();
     }
 }

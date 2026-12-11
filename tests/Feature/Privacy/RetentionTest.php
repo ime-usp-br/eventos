@@ -264,6 +264,58 @@ class RetentionTest extends TestCase
         $this->assertDatabaseMissing('advisors', ['nome' => 'Orientador Antigo']);
     }
 
+    public function test_retention_preserves_advisor_shared_with_active_student(): void
+    {
+        config([
+            'privacy.entities.students.retention_days' => 365,
+            'privacy.entities.advisors.retention_days' => 365,
+        ]);
+
+        $advisor = AdvisorFactory::new()->create([
+            'nome' => 'Orientador Compartilhado',
+            'codpes' => 55555555,
+            'sexo' => 'M',
+        ]);
+
+        $expiredStudent = StudentFactory::new()->create([
+            'nome' => 'Discente Expirado Compartilhado',
+            'codpes' => 66666666,
+        ]);
+        DefenseFactory::new()->create([
+            'alunoID' => $expiredStudent->id,
+            'data' => now()->subDays(500)->format('d/m/Y'),
+        ]);
+
+        $activeStudent = StudentFactory::new()->create([
+            'nome' => 'Discente Ativo Compartilhado',
+            'codpes' => 77777777,
+        ]);
+        DefenseFactory::new()->create([
+            'alunoID' => $activeStudent->id,
+            'data' => now()->addDays(30)->format('d/m/Y'),
+        ]);
+
+        $advisor->orientandos()->attach($expiredStudent->id);
+        $advisor->orientandos()->attach($activeStudent->id);
+
+        $this->artisan('privacy:anonymize-academic')->assertExitCode(0);
+
+        $this->assertDatabaseHas('students', [
+            'id' => $expiredStudent->id,
+            'nome' => 'Anonimizado',
+            'codpes' => 0,
+        ]);
+        $this->assertDatabaseHas('advisors', [
+            'id' => $advisor->id,
+            'nome' => 'Orientador Compartilhado',
+            'codpes' => 55555555,
+        ]);
+        $this->assertDatabaseHas('students', [
+            'id' => $activeStudent->id,
+            'nome' => 'Discente Ativo Compartilhado',
+        ]);
+    }
+
     public function test_scheduler_lists_privacy_retention_commands(): void
     {
         $this->artisan('schedule:list')
