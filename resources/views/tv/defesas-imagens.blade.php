@@ -32,6 +32,16 @@
         <script src="{{ asset('js/tv/scripts.js') }}"></script>
     </head>
     <body id="page-top">
+        <div class="container-fluid p-0">
+            <div class="alert alert-dark text-center m-0 rounded-0" role="note" id="aviso-divulgacao-publica">
+                <p class="mb-0" style="font-size:14px;">
+                    Este é um aviso de divulgação pública dos dados acadêmicos das defesas.
+                    A base legal desta divulgação é o cumprimento de obrigação legal ou regulatória de registro
+                    acadêmico (LGPD, art. 7º, II) e a execução de políticas públicas de educação e pesquisa
+                    (art. 7º, III). Risco de exposição aceito em RRS-003.
+                </p>
+            </div>
+        </div>
         <div class="container-fluid p-0" id="page">
             <div id="carouselExampleSlidesOnly" class="carousel slide" data-bs-ride="carousel">
                 <div class="carousel-inner">

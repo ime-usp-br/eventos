@@ -65,11 +65,18 @@ class PublicDisclosureTest extends TestCase
 
     public function test_public_pages_show_aviso_and_base_legal(): void
     {
-        foreach (['/proximas-defesas', '/proximos-eventos', '/tv/defesas'] as $route) {
+        foreach ([
+            '/',
+            '/proximas-defesas',
+            '/proximos-eventos',
+            '/tv/defesas',
+            '/tv/defesas-imagens',
+        ] as $route) {
             $this->get($route)
                 ->assertOk()
                 ->assertSee('aviso')
-                ->assertSee('base legal');
+                ->assertSee('base legal')
+                ->assertSee('RRS-003');
         }
     }
 

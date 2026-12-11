@@ -5,6 +5,19 @@
   <div id="layout_conteudo">
     <div class="justify-content-center">
       <div class="col-12">
+        <div class="alert alert-light border" role="note" id="aviso-divulgacao-publica">
+          <p class="mb-1">
+            Este é um aviso de divulgação pública dos dados acadêmicos das defesas: nome do(a) candidato(a),
+            orientação, banca, programa, local, data, horário e título/resumo do trabalho.
+          </p>
+          <p class="mb-0">
+            A base legal desta divulgação é o cumprimento de obrigação legal ou regulatória de registro acadêmico
+            (LGPD, art. 7º, II) e a execução de políticas públicas de educação e pesquisa (art. 7º, III).
+            O risco da exposição dos campos mantidos foi aceito em RRS-003. Mais detalhes em
+            <code>docs/privacy/divulgacao-publica.md</code>.
+          </p>
+        </div>
+
         @php
           $eventos = App\Models\Event::where("aprovado", true)->where(function($query){
               $query->whereNotNull("dataFinal")->where("dataFinal",">=", date("Y-m-d"))

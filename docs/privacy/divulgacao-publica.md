@@ -19,8 +19,10 @@
 
 | Superfície | Origem | Conteúdo exibido |
 |---|---|---|
+| `/` | `routes/web.php` → `resources/views/home.blade.php` | Página inicial com as próximas defesas e eventos. |
 | `/api/defesas` | `routes/web.php` → `ApiController::getAllDefenses` | JSON de defesas futuras consumido pelo shortcode WordPress. |
 | `/tv/defesas` | `routes/web.php` → `TVController::defesas` → `resources/views/tv/defesas.blade.php` | Painel de TV com as próximas defesas. |
+| `/tv/defesas-imagens` | `routes/web.php` → `TVController::defesasEImagens` → `resources/views/tv/defesas-imagens.blade.php` | Painel de TV com as próximas defesas intercaladas com imagens. |
 | `/proximas-defesas` | `routes/web.php` → `resources/views/propagation/defenses.blade.php` | Página de propagação das próximas defesas. |
 | `/proximos-eventos` | `routes/web.php` → `resources/views/propagation/events.blade.php` | Página de propagação dos próximos eventos. |
 
