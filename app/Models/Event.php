@@ -50,8 +50,8 @@ class Event extends Model
         'dataFinal' => 'date:d/m/Y',
         'horarioInicial' => 'datetime:H:i',
         'horarioFinal' => 'datetime:H:i',
-        'dataInicioInscricoes' => 'date:d/m/Y',
-        'dataFimInscricoes' => 'date:d/m/Y',
+        'dataInicioInscricoes' => 'datetime:d/m/Y',
+        'dataFimInscricoes' => 'datetime:d/m/Y',
     ];
 
     protected $hidden = [
@@ -69,9 +69,23 @@ class Event extends Model
         'slug',
     ];
 
+    /**
+     * Normaliza os atributos antes do matching para que datas civis em formato
+     * d/m/Y sejam comparadas como valores nativos DATE/DATETIME/TIME.
+     */
+    public static function firstOrCreate(array $attributes = [], \Closure|array $values = [])
+    {
+        $model = new static;
+        $model->fill($attributes);
+
+        $normalized = array_replace($attributes, $model->getAttributes());
+
+        return static::query()->firstOrCreate($normalized, $values);
+    }
+
     public function setDataFimInscricoesAttribute($value)
     {
-        $this->attributes['dataFimInscricoes'] = $value ? Carbon::createFromFormat('d/m/Y', $value)->endOfDay() : null;
+        $this->attributes['dataFimInscricoes'] = $this->normalizeDateTime($value, true);
     }
 
     public function getDataFimInscricoesAttribute($value)
@@ -81,7 +95,7 @@ class Event extends Model
 
     public function setDataInicioInscricoesAttribute($value)
     {
-        $this->attributes['dataInicioInscricoes'] = $value ? Carbon::createFromFormat('d/m/Y', $value)->startOfDay() : null;
+        $this->attributes['dataInicioInscricoes'] = $this->normalizeDateTime($value);
     }
 
     public function getDataInicioInscricoesAttribute($value)
@@ -91,7 +105,7 @@ class Event extends Model
 
     public function setDataAprovacaoAttribute($value)
     {
-        $this->attributes['dataAprovacao'] = $value ? Carbon::createFromFormat('d/m/Y', $value) : null;
+        $this->attributes['dataAprovacao'] = $this->normalizeDate($value);
     }
 
     public function getDataAprovacaoAttribute($value)
@@ -101,7 +115,7 @@ class Event extends Model
 
     public function setDataInicialAttribute($value)
     {
-        $this->attributes['dataInicial'] = Carbon::createFromFormat('d/m/Y', $value);
+        $this->attributes['dataInicial'] = $this->normalizeDate($value);
     }
 
     public function getDataInicialAttribute($value)
@@ -111,7 +125,7 @@ class Event extends Model
 
     public function setDataFinalAttribute($value)
     {
-        $this->attributes['dataFinal'] = $value ? Carbon::createFromFormat('d/m/Y', $value) : null;
+        $this->attributes['dataFinal'] = $this->normalizeDate($value);
     }
 
     public function getDataFinalAttribute($value)
@@ -121,7 +135,7 @@ class Event extends Model
 
     public function setHorarioInicialAttribute($value)
     {
-        $this->attributes['horarioInicial'] = Carbon::createFromFormat('H:i', $value);
+        $this->attributes['horarioInicial'] = $this->normalizeTime($value);
     }
 
     public function getHorarioInicialAttribute($value)
@@ -131,12 +145,86 @@ class Event extends Model
 
     public function setHorarioFinalAttribute($value)
     {
-        $this->attributes['horarioFinal'] = $value ? Carbon::createFromFormat('H:i', $value) : null;
+        $this->attributes['horarioFinal'] = $this->normalizeTime($value);
     }
 
     public function getHorarioFinalAttribute($value)
     {
         return $value ? Carbon::parse($value)->format('H:i') : '';
+    }
+
+    private function normalizeDate($value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        $value = trim((string) $value);
+
+        foreach (['Y-m-d', 'd/m/Y', 'Y-m-d H:i:s', 'd/m/Y H:i:s', 'Y-m-d H:i', 'd/m/Y H:i'] as $format) {
+            $date = \DateTimeImmutable::createFromFormat('!'.$format, $value);
+            $errors = \DateTimeImmutable::getLastErrors();
+
+            if ($date !== false && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0)) && $date->format($format) === $value) {
+                return $date->format('Y-m-d');
+            }
+        }
+
+        return Carbon::parse($value)->toDateString();
+    }
+
+    private function normalizeDateTime($value, bool $endOfDay = false): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d H:i:s');
+        }
+
+        $value = trim((string) $value);
+
+        foreach (['Y-m-d H:i:s', 'd/m/Y H:i:s', 'Y-m-d H:i', 'd/m/Y H:i'] as $format) {
+            $date = \DateTimeImmutable::createFromFormat('!'.$format, $value);
+            $errors = \DateTimeImmutable::getLastErrors();
+
+            if ($date !== false && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0)) && $date->format($format) === $value) {
+                return $date->format('Y-m-d H:i:s');
+            }
+        }
+
+        $date = Carbon::parse($this->normalizeDate($value));
+
+        return ($endOfDay ? $date->endOfDay() : $date->startOfDay())->format('Y-m-d H:i:s');
+    }
+
+    private function normalizeTime($value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('H:i:s');
+        }
+
+        $value = trim((string) $value);
+
+        foreach (['H:i:s', 'H:i'] as $format) {
+            $time = \DateTimeImmutable::createFromFormat('!'.$format, $value);
+            $errors = \DateTimeImmutable::getLastErrors();
+
+            if ($time !== false && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0)) && $time->format($format) === $value) {
+                return $time->format('H:i:s');
+            }
+        }
+
+        return Carbon::parse($value)->format('H:i:s');
     }
 
     public function anexos()

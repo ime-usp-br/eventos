@@ -46,7 +46,7 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
-        Schema::defaultStringLength(191);
+        Schema::defaultStringLength(255);
         
         if ($this->app->environment('local') || $this->app->environment('development')) {
             Mail::alwaysTo(env('MAIL_DEV_TEST'));
