@@ -14,7 +14,7 @@ class ImportDefensesFromReplicado extends Command
 {
     public const LOCK_KEY = 'import:defenses';
 
-    public const TIMEOUT_EXIT_CODE = 124;
+    public const TIMEOUT_EXIT_CODE = ReplicadoDefenseImporter::TIMEOUT_EXIT_CODE;
 
     protected $signature = 'import:defenses';
 
@@ -41,17 +41,28 @@ class ImportDefensesFromReplicado extends Command
             $lock->release();
         }
 
+        $rejected = count($result['rejected'] ?? []);
+
         $this->info(sprintf(
-            'Importação concluída: %d aluno(s) processado(s), %d ignorado(s).',
+            'Importação concluída: %d aluno(s) processado(s), %d ignorado(s), %d rejeitado(s).',
             $result['processed'],
-            $result['skipped']
+            $result['skipped'],
+            $rejected
         ));
+
+        if ($rejected > 0) {
+            Log::channel('alerts')->warning('Importação de defesas concluída com registros rejeitados.', [
+                'processed' => $result['processed'],
+                'skipped' => $result['skipped'],
+                'rejected' => $rejected,
+            ]);
+        }
 
         return self::SUCCESS;
     }
 
     /**
-     * @return array{processed:int,skipped:int}
+     * @return array{processed:int,skipped:int,rejected:array<int,array<string,mixed>>}
      */
     private function importWithTimeoutAndRetry(ReplicadoDefenseImporter $importer): array
     {
@@ -68,7 +79,7 @@ class ImportDefensesFromReplicado extends Command
                 if ($exception instanceof RuntimeException && $exception->getCode() === self::TIMEOUT_EXIT_CODE) {
                     Log::channel('alerts')->error('Importação de defesas do Replicado excedeu o tempo limite.', [
                         'timeout' => $timeout,
-                        'exception' => $exception,
+                        'exception' => $exception::class,
                     ]);
 
                     throw $exception;
@@ -79,7 +90,7 @@ class ImportDefensesFromReplicado extends Command
                 Log::channel('alerts')->warning('Tentativa de importação de defesas do Replicado falhou.', [
                     'attempt' => $attempt,
                     'attempts' => $attempts,
-                    'exception' => $exception,
+                    'exception' => $exception::class,
                 ]);
 
                 if ($attempt < $attempts && $sleepMilliseconds > 0) {
@@ -92,7 +103,7 @@ class ImportDefensesFromReplicado extends Command
     }
 
     /**
-     * @return array{processed:int,skipped:int}
+     * @return array{processed:int,skipped:int,rejected:array<int,array<string,mixed>>}
      */
     private function runWithTimeout(int $seconds, Closure $callback): array
     {
@@ -133,10 +144,10 @@ class ImportDefensesFromReplicado extends Command
         $message = 'Falha ao importar defesas do Replicado.';
 
         Log::channel('alerts')->error($message, [
-            'exception' => $exception,
+            'exception' => $exception::class,
         ]);
 
-        $this->error($message . ' ' . $exception->getMessage());
+        $this->error($message);
 
         return self::FAILURE;
     }

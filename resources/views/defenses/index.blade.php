@@ -12,13 +12,17 @@
             <div class="d-flex justify-content-end">
 
                 <div class="px-1 py-2">
-                    <a class="btn btn-outline-primary"
-                        data-toggle="tooltip" data-placement="top"
-                        title="Importar do Replicado"
-                        href="{{ route('defenses.import') }}"
+                    <form action="{{ route('defenses.import') }}" method="POST"
+                        onsubmit="return confirm('Confirma a importação de defesas do Replicado?')"
                     >
-                        Importar do Replicado
-                    </a>
+                        @csrf
+                        <button class="btn btn-outline-primary" type="submit"
+                            data-toggle="tooltip" data-placement="top"
+                            title="Importar do Replicado"
+                        >
+                            Importar do Replicado
+                        </button>
+                    </form>
                 </div>
                 <div class="px-1 py-2">
                     <form action="{{ route('defenses.index') }}" method="GET">

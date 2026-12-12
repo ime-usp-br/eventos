@@ -12,6 +12,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Mockery;
+use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
@@ -115,6 +116,28 @@ class ImportCommandTest extends TestCase
         );
     }
 
+    private function alertsTestHandler(): TestHandler
+    {
+        $handler = new TestHandler();
+        Log::channel('alerts')->getLogger()->setHandlers([$handler]);
+
+        return $handler;
+    }
+
+    /**
+     * @param array<int,int|string> $institutionalNumbers
+     */
+    private function assertLogsOmitInstitutionalNumbers(TestHandler $handler, array $institutionalNumbers): void
+    {
+        foreach ($handler->getRecords() as $record) {
+            $serialized = $record->message . ' ' . json_encode($record->context);
+
+            foreach ($institutionalNumbers as $number) {
+                $this->assertStringNotContainsString((string) $number, $serialized);
+            }
+        }
+    }
+
     public function test_command_imports_defense_related_records(): void
     {
         $student = $this->studentRow(123456, 'ME', 'Matemática', 'Fulano de Tal');
@@ -197,7 +220,7 @@ class ImportCommandTest extends TestCase
         $this->assertDatabaseCount('advisor_student', 1);
     }
 
-    public function test_failure_while_importing_second_student_does_not_leave_partial_writes(): void
+    public function test_failure_while_importing_one_student_is_isolated_and_reported(): void
     {
         $first = $this->studentRow(111111, 'ME', 'Matemática', 'Primeiro Aluno');
         $second = $this->studentRow(222222, 'DO', 'Matemática', 'Segundo Aluno');
@@ -218,6 +241,8 @@ class ImportCommandTest extends TestCase
             ]
         );
 
+        $handler = $this->alertsTestHandler();
+
         $calls = 0;
         Thesis::creating(function () use (&$calls) {
             $calls++;
@@ -227,12 +252,12 @@ class ImportCommandTest extends TestCase
             }
         });
 
-        try {
-            app(ReplicadoDefenseImporter::class)->import();
-            $this->fail('A falha simulada deveria interromper a importação.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('falha simulada no meio da importação', $exception->getMessage());
-        }
+        $result = app(ReplicadoDefenseImporter::class)->import();
+
+        $this->assertSame(1, $result['processed']);
+        $this->assertCount(1, $result['rejected']);
+        $this->assertSame('persistencia', $result['rejected'][0]['stage']);
+        $this->assertTrue($handler->hasWarningThatContains('falha ao processar discente'));
 
         $this->assertDatabaseHas('students', ['codpes' => 111111]);
         $this->assertDatabaseMissing('students', ['codpes' => 222222]);
@@ -244,9 +269,40 @@ class ImportCommandTest extends TestCase
         $this->assertSame(1, \App\Models\CommitteeMember::count());
         $this->assertSame(1, Advisor::count());
         $this->assertDatabaseCount('advisor_student', 1);
+
+        $this->assertLogsOmitInstitutionalNumbers($handler, [111111, 222222]);
     }
 
-    public function test_unknown_level_or_course_is_logged_and_skipped(): void
+    public function test_invalid_student_row_is_isolated_and_reported(): void
+    {
+        $invalid = $this->studentRow(999999, 'ME', 'Matemática', 'Registro Inválido');
+        unset($invalid['nompes']);
+        $valid = $this->studentRow(123456, 'ME', 'Matemática');
+
+        $this->mockReplicado(
+            [$invalid, $valid],
+            [123456 => [$this->thesisRow()]],
+            [123456 => [$this->committeeRow()]],
+            [123456 => [$this->advisorRow()]]
+        );
+
+        $handler = $this->alertsTestHandler();
+
+        $result = app(ReplicadoDefenseImporter::class)->import();
+
+        $this->assertSame(1, $result['processed']);
+        $this->assertCount(1, $result['rejected']);
+        $this->assertSame('validacao', $result['rejected'][0]['stage']);
+        $this->assertTrue($handler->hasWarningThatContains('registro de discente inválido'));
+
+        $this->assertDatabaseHas('students', ['codpes' => 123456]);
+        $this->assertDatabaseMissing('students', ['codpes' => 999999]);
+        $this->assertSame(1, Student::count());
+
+        $this->assertLogsOmitInstitutionalNumbers($handler, [999999, 123456]);
+    }
+
+    public function test_unknown_level_or_course_emits_alert_and_is_skipped(): void
     {
         $unknownLevel = $this->studentRow(333333, 'XX', 'Matemática');
         $unknownCourse = $this->studentRow(444444, 'ME', 'Curso Inexistente');
@@ -259,18 +315,54 @@ class ImportCommandTest extends TestCase
             [123456 => [$this->advisorRow()]]
         );
 
-        Log::spy();
+        $handler = $this->alertsTestHandler();
 
         $result = app(ReplicadoDefenseImporter::class)->import();
 
-        Log::shouldHaveReceived('warning')->twice();
-
         $this->assertSame(1, $result['processed']);
         $this->assertSame(2, $result['skipped']);
+        $this->assertCount(2, $result['rejected']);
+        $this->assertTrue($handler->hasWarningThatContains('fora do catálogo oficial'));
+
         $this->assertDatabaseHas('students', ['codpes' => 123456]);
         $this->assertDatabaseMissing('students', ['codpes' => 333333]);
         $this->assertDatabaseMissing('students', ['codpes' => 444444]);
         $this->assertSame(1, Student::count());
+
+        $this->assertLogsOmitInstitutionalNumbers($handler, [333333, 444444, 123456]);
+    }
+
+    public function test_manual_import_rejects_get_requests(): void
+    {
+        $this->get(route('defenses.import'))->assertStatus(405);
+    }
+
+    public function test_timeout_while_persisting_a_student_is_not_absorbed_by_isolation(): void
+    {
+        config([
+            'import.defenses.retry_attempts' => 1,
+            'import.defenses.retry_sleep_ms' => 0,
+        ]);
+
+        $student = $this->studentRow(123456);
+
+        $this->mockReplicado(
+            [$student],
+            [123456 => [$this->thesisRow()]],
+            [123456 => [$this->committeeRow()]],
+            [123456 => [$this->advisorRow()]]
+        );
+
+        Thesis::creating(function (): void {
+            throw new RuntimeException('tempo limite simulado', ReplicadoDefenseImporter::TIMEOUT_EXIT_CODE);
+        });
+
+        $handler = $this->alertsTestHandler();
+
+        $this->artisan('import:defenses')->assertExitCode(1);
+
+        $this->assertTrue($handler->hasErrorThatContains('tempo limite'));
+        $this->assertDatabaseMissing('students', ['codpes' => 123456]);
     }
 
     public function test_manual_route_imports_same_records_as_command(): void
@@ -290,7 +382,7 @@ class ImportCommandTest extends TestCase
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->actingAs($user)
-            ->get(route('defenses.import'))
+            ->post(route('defenses.import'))
             ->assertRedirect();
 
         $aluno = Student::where('codpes', 123456)->firstOrFail();

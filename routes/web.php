@@ -124,9 +124,11 @@ Route::get("/api/defesas", [ApiController::class, "getAllDefenses"]);
 | Defesas — autenticação e política declarativa
 |--------------------------------------------------------------------------
 */
-Route::get("/defenses/import",[DefenseController::class, "importFromReplicado"])
+Route::post("/defenses/import", [DefenseController::class, "importFromReplicado"])
     ->name("defenses.import")
     ->middleware(['auth', 'can:import,App\Models\Defense']);
+
+Route::get("/defenses/import", [DefenseController::class, "rejectImportGet"]);
 
 Route::middleware('auth')->group(function () {
     Route::get('/defenses', [DefenseController::class, 'index'])
@@ -140,17 +142,23 @@ Route::middleware('auth')->group(function () {
         ->middleware('can:viewAny,App\Models\Defense');
     Route::get('/defenses/{defense}', [DefenseController::class, 'show'])
         ->name('defenses.show')
+        ->whereNumber('defense')
         ->middleware('can:view,defense');
     Route::get('/defenses/{defense}/edit', [DefenseController::class, 'edit'])
         ->name('defenses.edit')
+        ->whereNumber('defense')
         ->middleware('can:update,defense');
     Route::patch('/defenses/{defense}', [DefenseController::class, 'update'])
         ->name('defenses.update')
+        ->whereNumber('defense')
         ->middleware('can:update,defense');
     Route::put('/defenses/{defense}', [DefenseController::class, 'update'])
+        ->name('defenses.update')
+        ->whereNumber('defense')
         ->middleware('can:update,defense');
     Route::delete('/defenses/{defense}', [DefenseController::class, 'destroy'])
         ->name('defenses.destroy')
+        ->whereNumber('defense')
         ->middleware('can:delete,defense');
 });
 

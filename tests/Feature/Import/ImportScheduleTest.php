@@ -32,6 +32,31 @@ class ImportScheduleTest extends TestCase
         $this->assertSame(1000, config('import.defenses.retry_sleep_ms'));
     }
 
+    public function test_import_defenses_config_exposes_official_course_and_level_catalog(): void
+    {
+        $config = require base_path('config/import.php');
+
+        $this->assertSame([
+            'ME' => 'Mestrado',
+            'DO' => 'Doutorado',
+            'DD' => 'Doutorado Direto',
+        ], $config['defenses']['levels']);
+
+        $this->assertSame([
+            'Matemática Aplicada' => 'MAP',
+            'Estatística' => 'MAE',
+            'Probabilidade e Estatística' => 'MAE',
+            'Ciência da Computação' => 'MAC',
+            'Mestrado Profissional em Ensino de Matemática' => 'MPEM',
+            'Ensino de Matemática' => 'MPEM',
+            'Bioinformática' => 'BIOINFO',
+            'Matemática' => 'MAT',
+        ], $config['defenses']['courses']);
+
+        $this->assertSame($config['defenses']['levels'], config('import.defenses.levels'));
+        $this->assertSame($config['defenses']['courses'], config('import.defenses.courses'));
+    }
+
     public function test_import_defenses_config_reads_environment_overrides(): void
     {
         $keys = [

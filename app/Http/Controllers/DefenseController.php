@@ -8,8 +8,8 @@ use App\Http\Requests\IndexDefenseRequest;
 use App\Models\Defense;
 use App\Models\Location;
 use App\Models\Institution;
-use App\Services\ReplicadoDefenseImporter;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Auth;
 
 class DefenseController extends Controller
@@ -202,21 +202,26 @@ class DefenseController extends Controller
         return redirect("defenses");
     }
 
-    public function importFromReplicado($task = null)
+    public function importFromReplicado()
     {
-        if ($task !== 'ImportDefesesFromReplicadoTask') {
-            if(Auth::check()){
-                if(!Auth::user()->hasRole(["Administrador", "Secretario da Pós-Graduação"])){
-                    abort(403);
-                }
-            }else{
-                return redirect("login");
-            }
+        $exitCode = Artisan::call('import:defenses');
+
+        if ($exitCode !== 0) {
+            return back()->withErrors([
+                'import' => 'Falha ao importar defesas do Replicado. Consulte os registros de alerta.',
+            ]);
         }
 
-        app(ReplicadoDefenseImporter::class)->import();
+        return back()->with('alert-success', 'Importação de defesas do Replicado concluída.');
+    }
 
-        return back();
+    public function rejectImportGet()
+    {
+        if (Auth::check() && ! Auth::user()->can('import', Defense::class)) {
+            abort(403);
+        }
+
+        abort(405);
     }
 
 }

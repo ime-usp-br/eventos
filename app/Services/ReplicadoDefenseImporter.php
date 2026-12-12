@@ -10,15 +10,13 @@ use App\Models\Student;
 use App\Models\Thesis;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
 use Uspdev\Replicado\DB as ReplicadoDB;
 
 class ReplicadoDefenseImporter
 {
-    private const NIVEIS = [
-        "ME" => "Mestrado",
-        "DO" => "Doutorado",
-        "DD" => "Doutorado Direto",
-    ];
+    public const TIMEOUT_EXIT_CODE = 124;
 
     private const TIPOS = [
         "ORI" => "Orientador",
@@ -32,139 +30,211 @@ class ReplicadoDefenseImporter
         "SUB" => "Substituto",
     ];
 
-    private const SIGLAS = [
-        "Matemática Aplicada" => "MAP",
-        "Estatística" => "MAE",
-        "Probabilidade e Estatística" => "MAE",
-        "Ciência da Computação" => "MAC",
-        "Mestrado Profissional em Ensino de Matemática" => "MPEM",
-        "Ensino de Matemática" => "MPEM",
-        "Bioinformática" => "BIOINFO",
-        "Matemática" => "MAT",
-    ];
-
     /**
-     * Importa as defesas do Replicado mantendo uma transação local por aluno.
+     * Importa as defesas do Replicado isolando falhas por aluno em uma fila de
+     * rejeitados, sem interromper o restante do lote.
      *
-     * @return array{processed:int,skipped:int}
+     * @return array{processed:int,skipped:int,rejected:array<int,array<string,mixed>>}
      */
     public function import(): array
     {
+        $levels = (array) config("import.defenses.levels", []);
+        $courses = (array) config("import.defenses.courses", []);
+
         $alunos = array_unique(ReplicadoDB::fetchAll($this->studentsQuery()), SORT_REGULAR);
 
         $processed = 0;
         $skipped = 0;
+        $rejected = [];
 
         foreach ($alunos as $aluno) {
-            $nivel = self::NIVEIS[$aluno["nivpgm"]] ?? null;
-            $sigla = self::SIGLAS[$aluno["nomcur"]] ?? null;
+            $invalidReason = $this->invalidStudentReason($aluno);
+
+            if ($invalidReason !== null) {
+                $rejected[] = [
+                    "stage" => "validacao",
+                    "reason" => $invalidReason,
+                ];
+
+                Log::channel("alerts")->warning(
+                    "Importação de defesa rejeitada: registro de discente inválido.",
+                    [
+                        "stage" => "validacao",
+                        "reason" => $invalidReason,
+                    ]
+                );
+
+                continue;
+            }
+
+            $nivel = $levels[$aluno["nivpgm"]] ?? null;
+            $sigla = $courses[$aluno["nomcur"]] ?? null;
 
             if ($nivel === null || $sigla === null) {
-                Log::warning("Importação de defesa ignorada: nível ou curso desconhecido.", [
-                    "codpes" => $aluno["codpes"] ?? null,
-                    "nivpgm" => $aluno["nivpgm"] ?? null,
-                    "nomcur" => $aluno["nomcur"] ?? null,
-                ]);
+                $context = [
+                    "stage" => "catalogo",
+                    "nivpgm" => $aluno["nivpgm"],
+                    "nomcur" => $aluno["nomcur"],
+                ];
+
+                $rejected[] = $context;
+
+                Log::channel("alerts")->warning(
+                    "Importação de defesa ignorada: curso ou nível fora do catálogo oficial.",
+                    $context
+                );
+
                 $skipped++;
                 continue;
             }
 
-            $theses = $this->uniqueRows(ReplicadoDB::fetchAll($this->thesisQuery(), [
-                "codpes" => $aluno["codpes"],
-            ]));
+            try {
+                $theses = $this->uniqueRows(ReplicadoDB::fetchAll($this->thesisQuery(), [
+                    "codpes" => $aluno["codpes"],
+                ]));
 
-            $membros = $this->uniqueRows(ReplicadoDB::fetchAll($this->committeeQuery(), [
-                "codpes" => $aluno["codpes"],
-            ]));
+                $membros = $this->uniqueRows(ReplicadoDB::fetchAll($this->committeeQuery(), [
+                    "codpes" => $aluno["codpes"],
+                ]));
 
-            $orientadores = $this->uniqueRows(ReplicadoDB::fetchAll($this->advisorQuery(), [
-                "codpespgm" => $aluno["codpes"],
-                "staort" => "AT",
-            ]));
+                $orientadores = $this->uniqueRows(ReplicadoDB::fetchAll($this->advisorQuery(), [
+                    "codpespgm" => $aluno["codpes"],
+                    "staort" => "AT",
+                ]));
 
-            DB::transaction(function () use ($aluno, $nivel, $sigla, $theses, $membros, $orientadores) {
-                $estudante = Student::updateOrCreate(
-                    ["codpes" => $aluno["codpes"]],
-                    ["nome" => $aluno["nompes"], "sexo" => $aluno["sexo"]]
-                );
+                DB::transaction(function () use ($aluno, $nivel, $sigla, $theses, $membros, $orientadores) {
+                    $estudante = Student::updateOrCreate(
+                        ["codpes" => $aluno["codpes"]],
+                        ["nome" => $aluno["nompes"], "sexo" => $aluno["sexo"]]
+                    );
 
-                $defesa = Defense::updateOrCreate(
+                    $defesa = Defense::updateOrCreate(
+                        [
+                            "nivel" => $nivel,
+                            "programa" => $aluno["nomcur"],
+                            "alunoID" => $estudante->id,
+                        ],
+                        ["sigla" => $sigla]
+                    );
+
+                    if ($theses !== []) {
+                        $thesis = $theses[0];
+                        $thesis["alunoID"] = $estudante->id;
+                        $thesis["defesaID"] = $defesa->id;
+
+                        Thesis::updateOrCreate(["defesaID" => $defesa->id], $thesis);
+                    }
+
+                    $banca = Committee::firstOrCreate(["defesaID" => $defesa->id]);
+
+                    foreach ($membros as $membro) {
+                        $vinculo = self::VINCULOS[$membro["vinculo"] ?? null] ?? null;
+
+                        if ($vinculo === null) {
+                            Log::channel("alerts")->warning(
+                                "Importação de membro de banca ignorada: vínculo desconhecido.",
+                                [
+                                    "vinculo" => $membro["vinculo"] ?? null,
+                                ]
+                            );
+                            continue;
+                        }
+
+                        CommitteeMember::updateOrCreate(
+                            [
+                                "bancaID" => $banca->id,
+                                "codpes" => $membro["codpes"],
+                            ],
+                            [
+                                "nome" => $membro["nome"],
+                                "sexo" => $membro["sexo"],
+                                "vinculo" => $vinculo,
+                                "staptp" => ($membro["staptp"] ?? null) === "S" ? 1 : 0,
+                            ]
+                        );
+                    }
+
+                    foreach ($orientadores as $orientador) {
+                        $tipo = self::TIPOS[$orientador["tipo"] ?? null] ?? null;
+
+                        if ($tipo === null) {
+                            Log::channel("alerts")->warning(
+                                "Importação de orientador ignorada: tipo desconhecido.",
+                                [
+                                    "tipo" => $orientador["tipo"] ?? null,
+                                ]
+                            );
+                            continue;
+                        }
+
+                        $advisor = Advisor::updateOrCreate(
+                            [
+                                "codpes" => $orientador["codpes"],
+                                "tipo" => $tipo,
+                            ],
+                            [
+                                "nome" => $orientador["nome"],
+                                "sexo" => $orientador["sexo"],
+                            ]
+                        );
+
+                        $advisor->orientandos()->syncWithoutDetaching([$estudante->id]);
+                    }
+                });
+
+                $processed++;
+            } catch (Throwable $exception) {
+                if ($exception instanceof RuntimeException && $exception->getCode() === self::TIMEOUT_EXIT_CODE) {
+                    throw $exception;
+                }
+
+                $rejected[] = [
+                    "stage" => "persistencia",
+                    "nivpgm" => $aluno["nivpgm"],
+                    "nomcur" => $aluno["nomcur"],
+                    "reason" => "falha ao processar o discente",
+                    "exception" => $exception::class,
+                ];
+
+                Log::channel("alerts")->warning(
+                    "Importação de defesa rejeitada: falha ao processar discente.",
                     [
-                        "nivel" => $nivel,
-                        "programa" => $aluno["nomcur"],
-                        "alunoID" => $estudante->id,
-                    ],
-                    ["sigla" => $sigla]
+                        "stage" => "persistencia",
+                        "nivpgm" => $aluno["nivpgm"],
+                        "nomcur" => $aluno["nomcur"],
+                        "exception" => $exception::class,
+                    ]
                 );
-
-                if ($theses !== []) {
-                    $thesis = $theses[0];
-                    $thesis["alunoID"] = $estudante->id;
-                    $thesis["defesaID"] = $defesa->id;
-
-                    Thesis::updateOrCreate(["defesaID" => $defesa->id], $thesis);
-                }
-
-                $banca = Committee::firstOrCreate(["defesaID" => $defesa->id]);
-
-                foreach ($membros as $membro) {
-                    $vinculo = self::VINCULOS[$membro["vinculo"]] ?? null;
-
-                    if ($vinculo === null) {
-                        Log::warning("Importação de membro de banca ignorada: vínculo desconhecido.", [
-                            "codpes" => $membro["codpes"] ?? null,
-                            "vinculo" => $membro["vinculo"] ?? null,
-                        ]);
-                        continue;
-                    }
-
-                    CommitteeMember::updateOrCreate(
-                        [
-                            "bancaID" => $banca->id,
-                            "codpes" => $membro["codpes"],
-                        ],
-                        [
-                            "nome" => $membro["nome"],
-                            "sexo" => $membro["sexo"],
-                            "vinculo" => $vinculo,
-                            "staptp" => $membro["staptp"] === "S" ? 1 : 0,
-                        ]
-                    );
-                }
-
-                foreach ($orientadores as $orientador) {
-                    $tipo = self::TIPOS[$orientador["tipo"]] ?? null;
-
-                    if ($tipo === null) {
-                        Log::warning("Importação de orientador ignorada: tipo desconhecido.", [
-                            "codpes" => $orientador["codpes"] ?? null,
-                            "tipo" => $orientador["tipo"] ?? null,
-                        ]);
-                        continue;
-                    }
-
-                    $advisor = Advisor::updateOrCreate(
-                        [
-                            "codpes" => $orientador["codpes"],
-                            "tipo" => $tipo,
-                        ],
-                        [
-                            "nome" => $orientador["nome"],
-                            "sexo" => $orientador["sexo"],
-                        ]
-                    );
-
-                    $advisor->orientandos()->syncWithoutDetaching([$estudante->id]);
-                }
-            });
-
-            $processed++;
+            }
         }
 
         return [
             "processed" => $processed,
             "skipped" => $skipped,
+            "rejected" => $rejected,
         ];
+    }
+
+    /**
+     * @param array<string,mixed> $aluno
+     */
+    private function invalidStudentReason(array $aluno): ?string
+    {
+        $codpes = $aluno["codpes"] ?? null;
+
+        if (! is_numeric($codpes) || (int) $codpes <= 0) {
+            return "codpes_ausente_ou_invalido";
+        }
+
+        foreach (["nompes", "nivpgm", "nomcur", "sexo"] as $field) {
+            $value = $aluno[$field] ?? null;
+
+            if (! is_string($value) || trim($value) === "") {
+                return "campo_invalido:" . $field;
+            }
+        }
+
+        return null;
     }
 
     /**
