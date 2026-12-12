@@ -751,6 +751,88 @@ class DsarTest extends TestCase
         );
     }
 
+    public function test_correction_request_is_formally_completed_with_evidence_and_audit(): void
+    {
+        [, $registration] = $this->registrationWithEvent([
+            'email' => 'correcao@example.test',
+            'fullName' => 'Titular Correção',
+        ]);
+
+        $this->artisan('privacy:dsar', [
+            '--type' => 'correction',
+            '--subject' => $registration->id,
+            '--subject-type' => 'registration',
+            '--operator' => 'dpo@example.test',
+        ])->assertExitCode(0);
+
+        $request = DataSubjectRequest::query()->firstOrFail();
+
+        $this->assertSame('correction', $request->request_type);
+        $this->assertSame('received', $request->status);
+        $this->assertNull($request->completed_at);
+
+        $this->artisan('privacy:dsar', [
+            '--complete' => $request->id,
+            '--operator' => 'dpo@example.test',
+            '--notes' => 'Dados cadastrais corrigidos na origem.',
+            '--evidence' => 'privacy/dsar/correction/registro-'.$registration->id.'.json',
+        ])
+            ->expectsOutputToContain('concluído')
+            ->assertExitCode(0);
+
+        $fresh = $request->fresh();
+
+        $this->assertSame('completed', $fresh->status);
+        $this->assertNotNull($fresh->completed_at);
+        $this->assertSame('Dados cadastrais corrigidos na origem.', $fresh->notes);
+        $this->assertSame('privacy/dsar/correction/registro-'.$registration->id.'.json', $fresh->evidence_path);
+        Storage::disk('local')->assertExists($fresh->evidence_path);
+
+        $evidence = json_decode(Storage::disk('local')->get($fresh->evidence_path), true);
+
+        $this->assertSame('completed', $evidence['status']);
+        $this->assertSame('correction', $evidence['request_type']);
+        $this->assertSame('registration', $evidence['subject']['type']);
+        $this->assertSame($registration->id, $evidence['subject']['id']);
+
+        $this->assertDatabaseHas('privacy_audit_logs', [
+            'data_subject_request_id' => $request->id,
+            'action' => 'dsar_correction_complete',
+            'entity' => 'dsar',
+            'subject_type' => 'registration',
+            'subject_id' => (string) $registration->id,
+            'result' => 'success',
+        ]);
+    }
+
+    public function test_completing_a_non_correction_request_fails_without_mutation(): void
+    {
+        [, $registration] = $this->registrationWithEvent(['email' => 'nao-correcao@example.test']);
+
+        $request = DataSubjectRequest::query()->create([
+            'request_type' => 'export',
+            'subject_type' => 'registration',
+            'subject_id' => (string) $registration->id,
+            'status' => 'completed',
+            'received_at' => now(),
+            'due_at' => now()->addDays(15),
+            'completed_at' => now(),
+            'scope' => [],
+        ]);
+
+        $this->artisan('privacy:dsar', [
+            '--complete' => $request->id,
+        ])
+            ->expectsOutputToContain('não é uma solicitação de correção')
+            ->assertExitCode(1);
+
+        $this->assertSame('completed', $request->fresh()->status);
+        $this->assertDatabaseMissing('privacy_audit_logs', [
+            'data_subject_request_id' => $request->id,
+            'action' => 'dsar_correction_complete',
+        ]);
+    }
+
     public function test_export_exposes_designated_assisted_channel_in_handling(): void
     {
         [, $registration] = $this->registrationWithEvent(['email' => 'canal@example.test']);

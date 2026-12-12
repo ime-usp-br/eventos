@@ -70,7 +70,7 @@
                                         </button>
                                     </div>
                                 </div>
-                                @if(Auth::user()->hasRole(["Administrador", "Moderador", "Secretario da Pós-Graduação"]))
+                                @if(Auth::user()->hasRole(["Administrador", "Secretario da Pós-Graduação"]))
                                     <div class="text-rigth mr-3" style="white-space: nowrap;">
                                         <a class="text-dark text-decoration-none"
                                             data-toggle="tooltip" data-placement="top"
@@ -80,12 +80,16 @@
                                         >
                                             <i class="fas fa-edit" aria-hidden="true"></i>
                                         </a>
-                                        <form method="post"  action="{{ route('defenses.destroy',$defesa) }}" style="display: inline;">
+                                        <form method="post"  action="{{ route('defenses.destroy',$defesa) }}" style="display: inline;"
+                                            id="{{ 'defenses-destroy-form-'.$defesa->id }}">
                                             @method('delete')
                                             @csrf
-                                            <button class="btn p-0"
-                                                aria-label="Excluir defesa de {{ $defesa->aluno->nome }}"
-                                                onclick="return confirm('Você tem certeza que deseja excluir essa defesa?')" >
+                                            <button class="btn p-0" type="button"
+                                                data-destructive-confirm="destroy"
+                                                data-destructive-kind="destroy"
+                                                data-destructive-form="{{ 'defenses-destroy-form-'.$defesa->id }}"
+                                                data-submit-guard
+                                                aria-label="Excluir defesa de {{ $defesa->aluno->nome }}" >
                                                 <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                             </button>
                                         </form>
@@ -261,6 +265,33 @@
             @else
                 <p class="text-center">Não há defesas cadastradas</p>
             @endif
+
+            <div class="modal fade" id="destructiveConfirmationModal" tabindex="-1" role="dialog"
+                aria-modal="true"
+                aria-labelledby="destructiveConfirmationTitle"
+                aria-describedby="destructiveConfirmationDescription"
+                aria-hidden="true">
+                <div class="modal-dialog" role="document">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h4 class="modal-title" id="destructiveConfirmationTitle">Excluir defesa</h4>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="Fechar confirmação">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
+                        </div>
+                        <div class="modal-body" id="destructiveConfirmationDescription">
+                            <p>
+                                Esta ação remove permanentemente a defesa, a banca, todos os membros da banca e o
+                                trabalho associado. A exclusão é registrada com autoria e data para auditoria.
+                            </p>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-dark" data-dismiss="modal">Cancelar</button>
+                            <button type="button" class="btn btn-outline-danger" id="destructiveConfirmationConfirm">Excluir defesa</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>

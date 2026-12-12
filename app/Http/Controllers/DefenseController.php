@@ -6,10 +6,12 @@ use App\Http\Requests\StoreDefenseRequest;
 use App\Http\Requests\UpdateDefenseRequest;
 use App\Http\Requests\IndexDefenseRequest;
 use App\Models\Defense;
+use App\Models\DefenseAuditLog;
 use App\Models\Location;
 use App\Models\Institution;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Auth;
 
 class DefenseController extends Controller
@@ -189,15 +191,40 @@ class DefenseController extends Controller
             return redirect("login");
         }
 
-        if($defense->banca()->exists()){
-            $defense->banca->delete();
-        }
+        $autor = Auth::user();
 
-        if($defense->trabalho()->exists()){
-            $defense->trabalho->delete();
-        }
+        DB::transaction(function () use ($defense, $autor): void {
+            $banca = $defense->banca()->first();
+            $trabalho = $defense->trabalho()->first();
+            $membros = $banca ? $banca->membros()->get() : collect();
 
-        $defense->delete();
+            DefenseAuditLog::create([
+                'defesaID' => $defense->id,
+                'aluno_id' => $defense->alunoID,
+                'acao' => 'deleted',
+                'autor_id' => $autor?->id,
+                'autor_nome' => $autor?->name,
+                'aluno_nome' => $defense->aluno?->nome,
+                'payload' => [
+                    'defesa' => $defense->getAttributes(),
+                    'banca' => $banca?->getAttributes(),
+                    'membros' => $membros->map(fn ($membro) => $membro->getAttributes())->all(),
+                    'trabalho' => $trabalho?->getAttributes(),
+                ],
+                'ocorrido_em' => now(),
+            ]);
+
+            if ($banca) {
+                $banca->membros()->delete();
+                $banca->delete();
+            }
+
+            if ($trabalho) {
+                $trabalho->delete();
+            }
+
+            $defense->delete();
+        });
 
         return redirect("defenses");
     }

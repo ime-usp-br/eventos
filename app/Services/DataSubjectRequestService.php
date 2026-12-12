@@ -42,8 +42,13 @@ class DataSubjectRequestService
         bool $dryRun = false,
         string $operator = 'system',
         ?string $notes = null,
-        ?string $evidencePath = null
+        ?string $evidencePath = null,
+        ?int $completeRequestId = null
     ): array {
+        if ($completeRequestId !== null) {
+            return $this->completeCorrection($completeRequestId, $operator, $notes, $evidencePath);
+        }
+
         $requestType = $this->normalizeType($requestType);
 
         if (in_array($requestType, ['deletion', 'anonymization'], true) && $subjectType === 'auto') {
@@ -204,6 +209,89 @@ class DataSubjectRequestService
         );
 
         return $this->result($subject, $requestType, $receivedAt, $dueAt, $export, $request, $relative, false, $result);
+    }
+
+    /**
+     * Encerra formalmente um pedido de correção já registrado, gravando a
+     * evidência de conclusão e a trilha de privacidade correspondente.
+     *
+     * @return array<string,mixed>
+     */
+    public function completeCorrection(
+        int $requestId,
+        string $operator = 'system',
+        ?string $notes = null,
+        ?string $evidencePath = null
+    ): array {
+        $request = DataSubjectRequest::query()->find($requestId);
+
+        if ($request === null) {
+            throw new RuntimeException("Pedido #{$requestId} não encontrado.");
+        }
+
+        if ($request->request_type !== 'correction') {
+            throw new RuntimeException("Pedido #{$requestId} não é uma solicitação de correção.");
+        }
+
+        if ($request->status === 'completed') {
+            throw new RuntimeException("Pedido #{$requestId} já está concluído.");
+        }
+
+        $subject = [
+            'type' => (string) $request->subject_type,
+            'id' => (int) $request->subject_id,
+            'model' => null,
+        ];
+
+        $completedAt = now();
+        $scope = is_array($request->scope) ? $request->scope : [];
+
+        $evidence = [
+            'policy_version' => config('privacy.policy.version'),
+            'policy_reviewed_at' => config('privacy.policy.reviewed_at'),
+            'subject' => ['type' => $subject['type'], 'id' => $subject['id']],
+            'request_type' => 'correction',
+            'status' => 'completed',
+            'received_at' => $request->received_at?->toIso8601String(),
+            'due_at' => $request->due_at?->toIso8601String(),
+            'completed_at' => $completedAt->toIso8601String(),
+            'operator' => $operator,
+            'notes' => $notes ?? $request->notes,
+            'scope' => $scope,
+            'handling' => $this->handling(),
+        ];
+
+        $relative = $this->storeEvidence($evidence, 'correction', $subject, $evidencePath);
+
+        $this->db->saveModel($request->forceFill([
+            'status' => 'completed',
+            'completed_at' => $completedAt,
+            'operator' => $operator,
+            'notes' => $notes ?? $request->notes,
+            'evidence_path' => $relative,
+        ]));
+
+        $this->audit(
+            'dsar_correction_complete',
+            $subject,
+            $operator,
+            $scope,
+            [
+                'request_id' => $request->id,
+                'evidence_path' => $relative,
+                'notes' => $notes,
+            ],
+            $relative,
+            $request->id
+        );
+
+        return [
+            'subject' => ['type' => $subject['type'], 'id' => $subject['id']],
+            'request_type' => 'correction',
+            'completed_at' => $completedAt,
+            'evidence_path' => $relative,
+            'request' => $request,
+        ];
     }
 
     /**

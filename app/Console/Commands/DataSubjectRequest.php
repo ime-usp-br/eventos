@@ -15,7 +15,8 @@ class DataSubjectRequest extends Command
         {--dry-run : Relata o escopo e o resultado sem persistir trilha nem alterar dados}
         {--operator=system : Operador responsável pelo atendimento}
         {--notes= : Observações registradas na trilha}
-        {--evidence= : Caminho relativo de evidência (padrão: privacy/dsar/...)}';
+        {--evidence= : Caminho relativo de evidência (padrão: privacy/dsar/...)}
+        {--complete= : ID do pedido de correção a encerrar formalmente com evidência}';
 
     protected $description = 'Atende pedido de titular (DSAR) com escopo completo, SLA e trilha de auditoria';
 
@@ -24,6 +25,40 @@ class DataSubjectRequest extends Command
         $type = (string) $this->option('type');
         $subject = (string) $this->option('subject');
         $subjectType = (string) $this->option('subject-type');
+        $complete = $this->option('complete');
+
+        if ($complete !== null && $complete !== '') {
+            if (! ctype_digit((string) $complete)) {
+                $this->error('--complete deve ser o identificador numérico de um pedido de correção.');
+
+                return self::FAILURE;
+            }
+
+            try {
+                $result = $dsar->handle(
+                    'correction',
+                    'auto',
+                    0,
+                    false,
+                    (string) $this->option('operator'),
+                    $this->option('notes') !== null ? (string) $this->option('notes') : null,
+                    $this->option('evidence') !== null ? (string) $this->option('evidence') : null,
+                    (int) $complete,
+                );
+            } catch (RuntimeException $exception) {
+                $this->error($exception->getMessage());
+
+                return self::FAILURE;
+            }
+
+            $this->info(sprintf(
+                'Pedido de correção #%s concluído; evidência em %s.',
+                $result['request']?->id ?? $complete,
+                $result['evidence_path'] ?? '-'
+            ));
+
+            return self::SUCCESS;
+        }
 
         if ($type === '' || $subject === '') {
             $this->error('Informe --type e --subject.');
