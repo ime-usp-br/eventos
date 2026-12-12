@@ -6,6 +6,7 @@ use App\Http\Requests\StoreEventRequest;
 use App\Http\Requests\UpdateEventRequest;
 use App\Http\Requests\IndexEventRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -142,10 +143,21 @@ class EventController extends Controller
 
         $validated['descricao'] = HtmlSanitizer::sanitize($validated['descricao'] ?? '');
 
+        $idempotencyToken = $validated['idempotency_token'] ?? null;
+        unset($validated['idempotency_token']);
+
+        $capacidadeMaxima = $validated['capacidadeMaxima'] ?? null;
+        unset($validated['capacidadeMaxima']);
+
         unset($validated['cadastradorID']);
         $validated['cadastradorID'] = Auth::id();
 
         $validated['inscricaoPeloSistema'] = isset($validated['inscricaoPeloSistema']) ? 1 : 0;
+
+        if (! $validated['inscricaoPeloSistema']) {
+            $validated['dataInicioInscricoes'] = null;
+            $validated['dataFimInscricoes'] = null;
+        }
 
         $anexos = $validated["anexosNovos"] ?? [];
         unset($validated["anexosNovos"]);
@@ -156,42 +168,79 @@ class EventController extends Controller
         $validated["tipoID"] = Kind::firstOrCreate(["nome"=>$validated["tipo"]])->id;
         unset($validated["tipo"]);
 
-        $evento = Event::firstOrCreate($validated);
+        $idempotencyKey = null;
 
-        foreach($anexos as $anexo){
-            $attachment  = new Attachment;
-            
-            $attachment->nome = $anexo["arquivo"]->getClientOriginalName();
-            $attachment->caminhoArquivo = Storage::disk('local')->putFile((string) $evento->id, $anexo["arquivo"]);
+        if (is_string($idempotencyToken) && $idempotencyToken !== '') {
+            $idempotencyKey = 'events:store:idempotency:'
+                .(Auth::id() ?? 'guest')
+                .':'.hash('sha256', $idempotencyToken);
 
-            $evento->anexos()->save($attachment);
-        }
-
-        if(Auth::user()->hasRole(["Administrador", "Moderador"])){
-            DB::transaction(function () use ($evento) {
-                $evento = Event::whereKey($evento->getKey())->lockForUpdate()->firstOrFail();
-
-                $evento->aprovado = true;
-                $evento->dataAprovacao = date("d/m/Y");
-                $evento->moderadorID = Auth::id();
-                $evento->save();
-
-                $this->registrarTransicaoModeracao($evento, EventModerationLog::ACAO_APROVADO, "pendente", null);
-            });
-        }else{
-            $moderadores = User::whereHas("roles", function($query){$query->where("name","Moderador");})->get();
-    
-            if($moderadores){
-                foreach($moderadores as $moderador){
-                    Mail::to($moderador->email)->send(new NotifyModeratorAboutEvent($moderador, $evento,
-                        URL::temporarySignedRoute("events.show", now()->addDays(7), [
-                            "event"=>$evento->id,
-                            "usuario"=>$moderador->id,
-                        ])));
-                }
+            if (! Cache::add($idempotencyKey, true, now()->addHours(6))) {
+                return redirect('/events');
             }
         }
 
+        try {
+            $evento = DB::transaction(function () use ($validated, $capacidadeMaxima) {
+                $evento = Event::firstOrCreate($validated);
+
+                $evento->capacidadeMaxima = $capacidadeMaxima === null || $capacidadeMaxima === ''
+                    ? null
+                    : (int) $capacidadeMaxima;
+
+                if ($evento->isDirty('capacidadeMaxima')) {
+                    $evento->save();
+                }
+
+                return $evento;
+            });
+
+            foreach($anexos as $anexo){
+                $nome = $anexo["arquivo"]->getClientOriginalName();
+
+                if ($evento->anexos()->where("nome", $nome)->exists()) {
+                    continue;
+                }
+
+                $attachment  = new Attachment;
+
+                $attachment->nome = $nome;
+                $attachment->caminhoArquivo = Storage::disk('local')->putFile((string) $evento->id, $anexo["arquivo"]);
+
+                $evento->anexos()->save($attachment);
+            }
+
+            if(Auth::user()->hasRole(["Administrador", "Moderador"])){
+                DB::transaction(function () use ($evento) {
+                    $evento = Event::whereKey($evento->getKey())->lockForUpdate()->firstOrFail();
+
+                    $evento->aprovado = true;
+                    $evento->dataAprovacao = date("d/m/Y");
+                    $evento->moderadorID = Auth::id();
+                    $evento->save();
+
+                    $this->registrarTransicaoModeracao($evento, EventModerationLog::ACAO_APROVADO, "pendente", null);
+                });
+            }else{
+                $moderadores = User::whereHas("roles", function($query){$query->where("name","Moderador");})->get();
+
+                if($moderadores){
+                    foreach($moderadores as $moderador){
+                        Mail::to($moderador->email)->send(new NotifyModeratorAboutEvent($moderador, $evento,
+                            URL::temporarySignedRoute("events.show", now()->addDays(7), [
+                                "event"=>$evento->id,
+                                "usuario"=>$moderador->id,
+                            ])));
+                    }
+                }
+            }
+        } catch (Throwable $exception) {
+            if ($idempotencyKey !== null) {
+                Cache::forget($idempotencyKey);
+            }
+
+            throw $exception;
+        }
 
         return redirect("/events");
     }
@@ -275,6 +324,9 @@ class EventController extends Controller
 
         $validated['descricao'] = HtmlSanitizer::sanitize($validated['descricao'] ?? '');
 
+        $capacidadeMaxima = $validated['capacidadeMaxima'] ?? null;
+        unset($validated['capacidadeMaxima']);
+
         unset($validated['cadastradorID']);
         $validated['exigeInscricao'] = isset($validated['exigeInscricao']) ? 1 : 0;
         $validated['gratuito'] = isset($validated['gratuito']) ? 1 : 0;
@@ -309,6 +361,14 @@ class EventController extends Controller
         }        
 
         $event->update($validated);
+
+        $event->capacidadeMaxima = $capacidadeMaxima === null || $capacidadeMaxima === ''
+            ? null
+            : (int) $capacidadeMaxima;
+
+        if ($event->isDirty('capacidadeMaxima')) {
+            $event->save();
+        }
 
         return redirect("/events");
     }

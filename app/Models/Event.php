@@ -67,6 +67,7 @@ class Event extends Model
         "dataAprovacao",
         'aprovado',
         'slug',
+        'capacidadeMaxima',
     ];
 
     /**

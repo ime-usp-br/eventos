@@ -8,12 +8,25 @@ use App\Mail\NotifyAboutRegistration;
 use App\Models\Registration;
 use App\Models\Event;
 use App\Services\PrivacyRetentionService;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Session;
 use Auth;
 
 class RegistrationController extends Controller
 {
+    /**
+     * Forma canônica que a anonimização de retenção e a deduplicação da
+     * migração gravam para uma inscrição. A inscrição é considerada
+     * anonimizada apenas quando o endereço corresponde exatamente ao formato
+     * derivado do próprio id, o que não pode ser forjado por um participante
+     * (novos endereços no domínio sintético são rejeitados na entrada).
+     */
+    private const ANONYMIZED_SELF_EXPRESSION =
+        "email = CONCAT('anonimizado+', id, '@anonimizado.local')";
+
     /**
      * Display a listing of the resource.
      *
@@ -79,18 +92,114 @@ class RegistrationController extends Controller
         }
 
         $validated = $request->validated();
+        $validated["email"] = mb_strtolower(trim((string) $validated["email"]));
+        $emailNormalizado = $validated["email"];
+
+        if (str_ends_with($emailNormalizado, "@anonimizado.local")) {
+            throw ValidationException::withMessages([
+                "email" => "Informe um endereço de e-mail válido.",
+            ]);
+        }
+
         $validated["eventoID"] = $evento->id;
         $validated["consent_version"] = Registration::privacyNoticeVersion();
         $validated["consent_at"] = now();
         unset($validated["privacy_consent"]);
 
-        Registration::create($validated);
+        $registration = null;
 
-        Mail::to($validated["email"])->queue(new NotifyAboutRegistration($evento));
+        try {
+            $registration = DB::transaction(function () use ($evento, $validated, $emailNormalizado) {
+                $eventId = (int) $evento->getKey();
 
-        Session::flash("alert-success", "Inscrição realizada com sucesso");
-        
+                $lockedEvent = Event::whereKey($eventId)->lockForUpdate()->firstOrFail();
+
+                $existing = $this->activeRegistrationFor($eventId, $emailNormalizado);
+
+                if ($existing) {
+                    return null;
+                }
+
+                if ($lockedEvent->capacidadeMaxima !== null
+                    && $this->activeRegistrationCount($eventId) >= (int) $lockedEvent->capacidadeMaxima) {
+                    throw ValidationException::withMessages([
+                        "email" => "As vagas para este evento estão esgotadas.",
+                    ]);
+                }
+
+                $registration = $this->anonymizedRegistrationFor($eventId, $emailNormalizado) ?? new Registration;
+                $registration->fill($validated);
+                $registration->email_normalizado = $emailNormalizado;
+                $registration->save();
+
+                return $registration;
+            });
+        } catch (QueryException $exception) {
+            if (! $this->isDuplicateRegistration($exception)) {
+                throw $exception;
+            }
+        }
+
+        if ($registration !== null) {
+            Mail::to($validated["email"])->queue(new NotifyAboutRegistration($evento));
+        }
+
+        Session::flash(
+            "alert-success",
+            $registration !== null
+                ? "Inscrição realizada com sucesso"
+                : "Sua inscrição já está registrada para este evento"
+        );
+
         return redirect("/");
+    }
+
+    /**
+     * Identifica violação do índice único de inscrição por evento e e-mail.
+     */
+    private function isDuplicateRegistration(QueryException $exception): bool
+    {
+        return (int) ($exception->errorInfo[1] ?? 0) === 1062
+            || str_contains((string) $exception->getMessage(), "Duplicate entry");
+    }
+
+    /**
+     * Recupera a inscrição ativa (não anonimizada) do evento para o e-mail
+     * normalizado, base da resposta idempotente a reenvios.
+     */
+    private function activeRegistrationFor(int $eventId, string $emailNormalizado): ?Registration
+    {
+        return Registration::where("eventoID", $eventId)
+            ->where("email_normalizado", $emailNormalizado)
+            ->whereRaw("NOT (".self::ANONYMIZED_SELF_EXPRESSION.")")
+            ->first();
+    }
+
+    /**
+     * Conta apenas inscrições ativas, discriminando a anonimização pela forma
+     * canônica derivada do próprio id — e não por um padrão de correio
+     * eletrônico que um participante poderia forjar para escapar da capacidade.
+     */
+    private function activeRegistrationCount(int $eventId): int
+    {
+        return Registration::where("eventoID", $eventId)
+            ->whereRaw("NOT (".self::ANONYMIZED_SELF_EXPRESSION.")")
+            ->count();
+    }
+
+    /**
+     * Localiza uma inscrição anonimizada que ainda ocupe o slot único do e-mail
+     * normalizado. Reaproveitá-la permite que a mesma pessoa volte a se inscrever
+     * sem colidir com o índice único nem manter dados anonimizados contando como
+     * inscrição ativa.
+     */
+    private function anonymizedRegistrationFor(int $eventId, string $emailNormalizado): ?Registration
+    {
+        return Registration::where("eventoID", $eventId)
+            ->where("email_normalizado", $emailNormalizado)
+            ->whereRaw(self::ANONYMIZED_SELF_EXPRESSION)
+            ->lockForUpdate()
+            ->first();
     }
 
     /**

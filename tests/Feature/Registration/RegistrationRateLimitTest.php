@@ -190,23 +190,28 @@ class RegistrationRateLimitTest extends TestCase
         ]);
     }
 
-    public function test_burst_above_limit_is_throttled_without_queueing_extra_emails(): void
+    public function test_burst_above_ip_limit_is_throttled_without_queueing_extra_emails(): void
     {
         Mail::fake();
 
         $event = $this->openEvent();
-        $email = 'rajada@example.test';
 
-        $emailLimit = max(1, (int) env('REGISTRATION_RATE_LIMIT_PER_EMAIL', 5));
         $ipLimit = max(1, (int) env('REGISTRATION_RATE_LIMIT_PER_IP', 20));
-        $limit = min($emailLimit, $ipLimit);
+
+        // Endereços distintos por tentativa garantem que o limite agregado por IP
+        // seja o fator restritivo, exercitando a rajada original sem esbarrar na
+        // unicidade por e-mail.
+        $limit = $ipLimit;
 
         $accepted = 0;
         $throttled = 0;
 
         for ($attempt = 0; $attempt < $limit + 3; $attempt++) {
             $response = $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.77'])
-                ->post(route('registration.store', $event->slug), $this->validRegistration($email));
+                ->post(
+                    route('registration.store', $event->slug),
+                    $this->validRegistration('rajada-'.$attempt.'@example.test')
+                );
 
             if ($response->status() === 429) {
                 $throttled++;
@@ -220,7 +225,51 @@ class RegistrationRateLimitTest extends TestCase
 
         $this->assertSame($limit, $accepted, 'Somente as submissões dentro do limite devem ser aceitas.');
         $this->assertSame(3, $throttled, 'As submissões excedentes devem receber bloqueio por taxa.');
-        $this->assertSame($accepted, Registration::where('email', $email)->count());
+        $this->assertSame($accepted, Registration::where('eventoID', $event->id)->count());
         Mail::assertQueuedTimes(NotifyAboutRegistration::class, $accepted);
+    }
+
+    public function test_burst_above_email_limit_is_throttled_for_same_address(): void
+    {
+        Mail::fake();
+
+        $event = $this->openEvent();
+        $email = 'rajada-mesmo-email@example.test';
+
+        $emailLimit = max(1, (int) env('REGISTRATION_RATE_LIMIT_PER_EMAIL', 5));
+        $ipLimit = max(1, (int) env('REGISTRATION_RATE_LIMIT_PER_IP', 20));
+
+        $this->assertGreaterThan(
+            $emailLimit,
+            $ipLimit,
+            'O limite por IP precisa ser mais folgado que o por e-mail para isolar o bucket de endereço.'
+        );
+
+        $accepted = 0;
+        $throttled = 0;
+
+        // O middleware de taxa opera antes da unicidade, então a mesma rajada de
+        // e-mail é exercitada até o bucket por endereço estourar, provando o
+        // limite por e-mail independentemente da idempotência da inscrição.
+        for ($attempt = 0; $attempt < $emailLimit + 3; $attempt++) {
+            $response = $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.88'])
+                ->post(route('registration.store', $event->slug), $this->validRegistration($email));
+
+            if ($response->status() === 429) {
+                $throttled++;
+
+                continue;
+            }
+
+            $response->assertRedirect('/');
+            $accepted++;
+        }
+
+        $this->assertSame($emailLimit, $accepted, 'Somente as submissões dentro do limite por e-mail devem ser aceitas.');
+        $this->assertSame(3, $throttled, 'As submissões excedentes devem receber bloqueio por taxa.');
+
+        // A idempotência garante que a rajada aceita não duplique a inscrição.
+        $this->assertSame(1, Registration::where('email', $email)->count());
+        Mail::assertQueuedTimes(NotifyAboutRegistration::class, 1);
     }
 }

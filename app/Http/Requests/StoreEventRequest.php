@@ -41,9 +41,43 @@ class StoreEventRequest extends FormRequest
             'anexosNovos' => "sometimes|array",
             "anexosNovos.*.arquivo" => "required|mimes:jpeg,bmp,png,gif,svg,pdf|max:10240",
             'inscricaoPeloSistema' => 'sometimes|bool',
-            "dataInicioInscricoes" => "required_if:inscricaoPeloSistema,==,true|nullable|date_format:d/m/Y|before:dataFimInscricoes",
-            "dataFimInscricoes" => "required_if:inscricaoPeloSistema,==,True|nullable|date_format:d/m/Y",
+            'capacidadeMaxima' => 'sometimes|nullable|integer|min:1',
+            'idempotency_token' => 'sometimes|nullable|string|max:100',
+            "dataInicioInscricoes" => "nullable|date_format:d/m/Y|before:dataFimInscricoes",
+            "dataFimInscricoes" => "nullable|date_format:d/m/Y",
         ];
+    }
+
+    /**
+     * Exige coerência entre inscrição pelo sistema, exigência de inscrição e a
+     * janela de datas, além de validar o limite opcional de vagas.
+     *
+     * @param  \Illuminate\Contracts\Validation\Validator  $validator
+     * @return void
+     */
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator): void {
+            if (! $this->boolean('inscricaoPeloSistema')) {
+                return;
+            }
+
+            if (! $this->boolean('exigeInscricao')) {
+                $validator->errors()->add(
+                    'exigeInscricao',
+                    'Habilite a exigência de inscrição ao ativar a inscrição pelo sistema.'
+                );
+            }
+
+            foreach ([
+                'dataInicioInscricoes' => 'Informe a data de início das inscrições.',
+                'dataFimInscricoes' => 'Informe a data final das inscrições.',
+            ] as $field => $message) {
+                if (! $this->filled($field)) {
+                    $validator->errors()->add($field, $message);
+                }
+            }
+        });
     }
 
     public function messages()

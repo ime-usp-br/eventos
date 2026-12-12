@@ -1,3 +1,5 @@
+<input type="hidden" name="idempotency_token" value="{{ old('idempotency_token', (string) \Illuminate\Support\Str::uuid()) }}">
+
 <div class="custom-form-group">
         <label for="titulo">Título (nome do evento com o título da apresentação) *:</label>
         <input class="custom-form-control" type="text" name="titulo" id="titulo" placeholder="Exemplo: Colóquio do IME: O cérebro probabilístico "
@@ -164,6 +166,21 @@
             />
             @error('dataFimInscricoes')
                 <span id="dataFimInscricoes-error" class="text-danger d-block" role="alert">{{ $message }}</span>
+            @enderror
+        </div>
+    </div>
+</div>
+
+<div class="row custom-form-group">
+    <div class="col-lg">
+        <label for="capacidadeMaxima">Limite de Vagas (opcional):</label>
+        <div class="col-12 px-0">
+            <input class="custom-form-control" type="number" name="capacidadeMaxima" id="capacidadeMaxima" min="1"
+                value="{{ old('capacidadeMaxima') ?? $evento->capacidadeMaxima ?? ''}}" style="max-width:200px;"
+                @error('capacidadeMaxima') aria-invalid="true" aria-describedby="capacidadeMaxima-error" @enderror
+            />
+            @error('capacidadeMaxima')
+                <span id="capacidadeMaxima-error" class="text-danger d-block" role="alert">{{ $message }}</span>
             @enderror
         </div>
     </div>
