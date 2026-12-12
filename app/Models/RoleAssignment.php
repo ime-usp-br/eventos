@@ -16,6 +16,8 @@ class RoleAssignment extends Model
 
     public const STATUS_CONTESTED = 'contested';
 
+    public const STATUS_REVOKED = 'revoked';
+
     protected $fillable = [
         'user_id',
         'role',

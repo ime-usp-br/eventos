@@ -6,8 +6,11 @@ use App\Models\RoleAssignment;
 use App\Models\User;
 use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Mockery;
+use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use RuntimeException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -36,6 +39,44 @@ class RoleAssignmentTest extends TestCase
             'tipfnc' => 'Docente',
             'codund' => '45',
         ]] : []);
+    }
+
+    private function mockReplicadoFailure(): void
+    {
+        $db = Mockery::mock('alias:Uspdev\Replicado\DB');
+        $db->shouldReceive('fetchAll')->andThrow(
+            new RuntimeException('conexão externa indisponível')
+        );
+    }
+
+    private function mockReplicadoSlow(int $seconds): void
+    {
+        $db = Mockery::mock('alias:Uspdev\Replicado\DB');
+
+        $db->shouldReceive('fetchAll')->andReturnUsing(function () use ($seconds): array {
+            sleep($seconds);
+
+            return [];
+        });
+    }
+
+    private function alertsTestHandler(): TestHandler
+    {
+        $handler = new TestHandler();
+        Log::channel('alerts')->getLogger()->setHandlers([$handler]);
+
+        return $handler;
+    }
+
+    private function persistNewUser(int $codpes = 123456): User
+    {
+        $user = new User();
+        $user->codpes = $codpes;
+        $user->name = 'Docente Teste';
+        $user->email = 'docente@example.test';
+        $user->save();
+
+        return $user;
     }
 
     private function user(int $codpes = 123456): User
@@ -150,5 +191,75 @@ class RoleAssignmentTest extends TestCase
     public function test_explanation_route_requires_authentication(): void
     {
         $this->get(route('role-assignments.index'))->assertRedirect(route('login'));
+    }
+
+    public function test_user_creation_survives_external_query_failure_without_personal_data(): void
+    {
+        $this->mockReplicadoFailure();
+        $handler = $this->alertsTestHandler();
+
+        $user = $this->persistNewUser();
+
+        $this->assertTrue($user->exists);
+        $this->assertFalse($user->fresh()->hasRole('Operador'));
+        $this->assertSame(0, RoleAssignment::query()->count());
+        $this->assertTrue($handler->hasWarningThatContains('vínculo funcional'));
+
+        foreach ($handler->getRecords() as $record) {
+            $serialized = $record->message . ' ' . json_encode($record->context);
+
+            $this->assertStringNotContainsString('123456', $serialized);
+            $this->assertStringNotContainsString('docente@example.test', $serialized);
+            $this->assertStringNotContainsString('Docente Teste', $serialized);
+        }
+    }
+
+    public function test_user_creation_survives_slow_external_query_within_short_timeout(): void
+    {
+        $this->mockReplicadoSlow(5);
+        $handler = $this->alertsTestHandler();
+
+        $startedAt = microtime(true);
+        $user = $this->persistNewUser();
+        $elapsed = microtime(true) - $startedAt;
+
+        $this->assertTrue($user->exists);
+        $this->assertFalse($user->fresh()->hasRole('Operador'));
+        $this->assertSame(0, RoleAssignment::query()->count());
+        $this->assertLessThan(4.0, $elapsed);
+        $this->assertTrue($handler->hasWarningThatContains('vínculo funcional'));
+    }
+
+    public function test_admin_revocation_synchronizes_the_automatic_assignment(): void
+    {
+        $this->mockReplicado(true);
+
+        Role::findOrCreate('Membro', 'web');
+
+        $admin = $this->user(999999);
+        $admin->givePermissionTo('editar usuario');
+
+        $subject = $this->user(123456);
+        $assignment = $subject->applyAutomaticRoleAssignment();
+
+        $this->assertInstanceOf(RoleAssignment::class, $assignment);
+        $this->assertTrue($subject->fresh()->hasRole('Operador'));
+
+        $this->actingAs($admin)
+            ->patch(route('users.update', $subject), [
+                'name' => $subject->name,
+                'email' => $subject->email,
+                'roles' => ['Membro'],
+            ])
+            ->assertRedirect('/users');
+
+        $this->assertFalse($subject->fresh()->hasRole('Operador'));
+        $this->assertTrue($subject->fresh()->hasRole('Membro'));
+
+        $assignment->refresh();
+
+        $this->assertSame(RoleAssignment::STATUS_REVOKED, $assignment->status);
+        $this->assertSame($admin->id, $assignment->contested_by_id);
+        $this->assertNotNull($assignment->contested_at);
     }
 }

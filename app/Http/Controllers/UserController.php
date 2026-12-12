@@ -6,6 +6,7 @@ use App\Models\RoleAssignment;
 use App\Models\User;
 use App\Services\PrivacyRetentionService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Illuminate\Support\Facades\Gate;
 use App\Http\Requests\UpdateUserRequest;
@@ -98,9 +99,33 @@ class UserController extends Controller
 
         $validated = $request->validated();
 
-        $user->roles()->detach();
-        $user->assignRole($validated['roles']);
-        $user->update($validated);
+        DB::transaction(function () use ($user, $validated): void {
+            $locked = User::query()
+                ->whereKey($user->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $previousRoles = $locked->getRoleNames()->all();
+
+            $locked->roles()->detach();
+            $locked->assignRole($validated['roles']);
+            $locked->update($validated);
+
+            $revokedRoles = array_values(array_diff($previousRoles, (array) $validated['roles']));
+
+            if ($revokedRoles !== []) {
+                RoleAssignment::query()
+                    ->where('user_id', $locked->id)
+                    ->whereIn('role', $revokedRoles)
+                    ->where('status', RoleAssignment::STATUS_ACTIVE)
+                    ->update([
+                        'status' => RoleAssignment::STATUS_REVOKED,
+                        'contested_at' => now(),
+                        'contest_reason' => 'Revogação administrativa do papel pelo administrador.',
+                        'contested_by_id' => Auth::id(),
+                    ]);
+            }
+        });
 
         return redirect('/users');
     }
