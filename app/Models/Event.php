@@ -91,7 +91,7 @@ class Event extends Model
 
     public function getDataFimInscricoesAttribute($value)
     {
-        return $value ? Carbon::parse($value)->format('d/m/Y') : '';
+        return $value ? Carbon::parse($value)->format('d/m/Y') : null;
     }
 
     public function setDataInicioInscricoesAttribute($value)
@@ -101,7 +101,7 @@ class Event extends Model
 
     public function getDataInicioInscricoesAttribute($value)
     {
-        return $value ? Carbon::parse($value)->format('d/m/Y') : '';
+        return $value ? Carbon::parse($value)->format('d/m/Y') : null;
     }
 
     public function setDataAprovacaoAttribute($value)
@@ -111,7 +111,7 @@ class Event extends Model
 
     public function getDataAprovacaoAttribute($value)
     {
-        return $value ? Carbon::parse($value)->format('d/m/Y') : '';
+        return $value ? Carbon::parse($value)->format('d/m/Y') : null;
     }
 
     public function setDataInicialAttribute($value)
@@ -121,7 +121,7 @@ class Event extends Model
 
     public function getDataInicialAttribute($value)
     {
-        return $value ? Carbon::parse($value)->format('d/m/Y') : '';
+        return $value ? Carbon::parse($value)->format('d/m/Y') : null;
     }
 
     public function setDataFinalAttribute($value)
@@ -131,7 +131,7 @@ class Event extends Model
 
     public function getDataFinalAttribute($value)
     {
-        return $value ? Carbon::parse($value)->format('d/m/Y') : '';
+        return $value ? Carbon::parse($value)->format('d/m/Y') : null;
     }
 
     public function setHorarioInicialAttribute($value)
@@ -141,7 +141,7 @@ class Event extends Model
 
     public function getHorarioInicialAttribute($value)
     {
-        return $value ? Carbon::parse($value)->format('H:i') : '';
+        return $value ? Carbon::parse($value)->format('H:i') : null;
     }
 
     public function setHorarioFinalAttribute($value)
@@ -151,7 +151,7 @@ class Event extends Model
 
     public function getHorarioFinalAttribute($value)
     {
-        return $value ? Carbon::parse($value)->format('H:i') : '';
+        return $value ? Carbon::parse($value)->format('H:i') : null;
     }
 
     private function normalizeDate($value): ?string

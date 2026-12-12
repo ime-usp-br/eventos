@@ -1,0 +1,142 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://eventos.ime.usp.br/schemas/api-eventos.schema.json",
+    "title": "API pública de eventos",
+    "description": "Contrato versionado de GET /api/eventos. Somente os campos permitidos podem ser expostos.",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+            "titulo",
+            "dataInicial",
+            "dataFinal",
+            "horarioInicial",
+            "horarioFinal",
+            "exigeInscricao",
+            "gratuito",
+            "emiteCertificado",
+            "nomeOrganizador",
+            "descricao",
+            "inscricaoPeloSistema",
+            "dataInicioInscricoes",
+            "dataFimInscricoes",
+            "linkInscricao",
+            "local",
+            "idioma",
+            "modalidade",
+            "tipo",
+            "anexos"
+        ],
+        "properties": {
+            "titulo": {
+                "type": "string"
+            },
+            "dataInicial": {
+                "type": "string",
+                "pattern": "^[0-9]{2}/[0-9]{2}/[0-9]{4}$"
+            },
+            "dataFinal": {
+                "type": ["string", "null"],
+                "pattern": "^[0-9]{2}/[0-9]{2}/[0-9]{4}$"
+            },
+            "horarioInicial": {
+                "type": "string",
+                "pattern": "^[0-9]{2}:[0-9]{2}$"
+            },
+            "horarioFinal": {
+                "type": ["string", "null"],
+                "pattern": "^[0-9]{2}:[0-9]{2}$"
+            },
+            "exigeInscricao": {
+                "type": "integer",
+                "enum": [0, 1]
+            },
+            "gratuito": {
+                "type": "integer",
+                "enum": [0, 1]
+            },
+            "emiteCertificado": {
+                "type": "integer",
+                "enum": [0, 1]
+            },
+            "nomeOrganizador": {
+                "type": ["string", "null"]
+            },
+            "descricao": {
+                "type": ["string", "null"]
+            },
+            "inscricaoPeloSistema": {
+                "type": "integer",
+                "enum": [0, 1]
+            },
+            "dataInicioInscricoes": {
+                "type": ["string", "null"],
+                "pattern": "^[0-9]{2}/[0-9]{2}/[0-9]{4}$"
+            },
+            "dataFimInscricoes": {
+                "type": ["string", "null"],
+                "pattern": "^[0-9]{2}/[0-9]{2}/[0-9]{4}$"
+            },
+            "linkInscricao": {
+                "type": ["string", "null"]
+            },
+            "local": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["nome"],
+                "properties": {
+                    "nome": {
+                        "type": "string"
+                    }
+                }
+            },
+            "idioma": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["nome"],
+                "properties": {
+                    "nome": {
+                        "type": "string"
+                    }
+                }
+            },
+            "modalidade": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["nome"],
+                "properties": {
+                    "nome": {
+                        "type": "string"
+                    }
+                }
+            },
+            "tipo": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["nome"],
+                "properties": {
+                    "nome": {
+                        "type": "string"
+                    }
+                }
+            },
+            "anexos": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["nome", "link"],
+                    "properties": {
+                        "nome": {
+                            "type": "string"
+                        },
+                        "link": {
+                            "type": ["string", "null"]
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

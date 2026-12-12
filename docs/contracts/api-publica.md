@@ -12,18 +12,21 @@ deste documento e nova versão do consumidor WordPress.
 | `/api/defesas` | `ApiController::getAllDefenses` (`app/Http/Controllers/ApiController.php:24`) | `GET` | `200` |
 | `/api/eventos` | `ApiController::getAllEvents` (`app/Http/Controllers/ApiController.php:12`) | `GET` | `200` |
 
-O corpo é um array JSON serializado com `JSON_PRETTY_PRINT`. A implementação
-atual não define `Content-Type: application/json`; o consumidor lê o corpo e
-faz `json_decode` independentemente do cabeçalho. As rotas são públicas, sem
-autenticação, e fazem parte do grupo `web` (`routes/web.php:46-47`).
+O corpo é um array JSON serializado com `JSON_PRETTY_PRINT` e a resposta envia
+`Content-Type: application/json`. A serialização é feita exclusivamente pelas
+camadas de permissão `App\Http\Resources\PublicEventResource` e
+`App\Http\Resources\PublicDefenseResource`, desacopladas dos modelos de
+persistência (`RGN-008`, `DTC-005`). As rotas são públicas, sem autenticação, e
+fazem parte do grupo `web` (`routes/web.php:119-120`).
 
 ## 2. `GET /api/defesas`
 
 **Filtro:** apenas defesas com `local` associado, `data` e `horario` não nulos e
 `data >= hoje` (`Y-m-d`).
 
-**Ordenação:** ascendente por `data` (`d/m/Y`) e, em caso de empate, ascendente
-por `horario` (`H:i`). A ordenação é aplicada em memória por `ApiController::getAllDefenses`.
+**Ordenação:** determinística e aplicada no banco por `data` ascendente,
+`horario` ascendente e `id` ascendente como desempate estável. Datas e horários
+são comparados como colunas temporais nativas.
 
 Cada item possui exatamente os campos abaixo, na ordem em que aparecem:
 
@@ -81,9 +84,8 @@ Tipos e observações:
 `dataFinal >= hoje` quando `dataFinal` não nulo, ou `dataInicial >= hoje` quando
 `dataFinal` nulo.
 
-**Ordenação:** sem `ORDER BY` explícito; o payload atual preserva a ordem de
-leitura do banco (ordem de inserção/chave primária). Essa ordem é parte do
-baseline congelado.
+**Ordenação:** determinística e aplicada no banco por `dataInicial` ascendente,
+`horarioInicial` ascendente e `id` ascendente como desempate estável.
 
 Cada item possui exatamente os campos abaixo, na ordem em que aparecem:
 
@@ -121,7 +123,7 @@ Tipos e observações:
 - Booleanos persistidos (`exigeInscricao`, `gratuito`, `emiteCertificado`,
   `inscricaoPeloSistema`): inteiro `0`/`1`.
 - Os campos `googleAgendaId` e `googleEventoId` foram removidos do payload com
-  o descomissionamento da integração Google Calendar (`ETP-017`).
+  o descomissionamento da integração Google Calendar.
 - `anexos` expõe apenas `nome` e `link`; `caminhoArquivo` e `eventoID` são ocultos.
 - Campos internos (`id`, `cadastradorID`, `aprovado`, `slug`, foreign keys, timestamps) não são expostos.
 
@@ -143,11 +145,28 @@ O endpoint é filtrável por `eventos_ime_defesas_endpoint` e usa
 (`wordpress/proximas-defesas-shortcode.php:31`). O shortcode possui cache e
 fallback de transiente; alterações no payload devem ser validadas contra ele.
 
-## 5. Verificação
+## 5. Esquema versionado
+
+Os payloads são verificados contra os esquemas JSON versionados ao lado do
+consumidor:
+
+- `docs/contracts/schemas/api-eventos.schema.json` — contrato de `/api/eventos`;
+- `docs/contracts/schemas/api-defesas.schema.json` — contrato de `/api/defesas`.
+
+Os dois esquemas usam `additionalProperties: false` em todos os níveis de
+objeto, o que transforma a lista de permissão em uma garantia verificável: um
+campo novo no modelo de persistência só chega ao público se for incluído
+explicitamente no resource e no esquema. Qualquer alteração de campo, tipo,
+nulidade, nome, ordenação ou formato de data exige atualizar fixtures, esquemas,
+este documento e o consumidor WordPress.
+
+## 6. Verificação
 
 - Contrato: `tests/Feature/Api/ApiContractTest.php` compara a resposta de
   `/api/defesas` e `/api/eventos` com os fixtures congelados
-  `tests/Fixtures/api/defesas.json` e `tests/Fixtures/api/eventos.json`.
+  `tests/Fixtures/api/defesas.json` e `tests/Fixtures/api/eventos.json` e
+  valida respostas e fixtures contra os esquemas versionados.
+- Cabeçalho: as respostas públicas enviam `Content-Type: application/json`.
 - Anexo: `tests/Feature/Attachment/AttachmentDownloadTest.php` usa `Storage::fake('local')`.
 - E-mail: `tests/Feature/Mail/NotificationTest.php` usa `Mail::fake()`.
 - Consumidor versionado: `git ls-files wordpress/proximas-defesas-shortcode.php`

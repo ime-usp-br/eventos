@@ -1,0 +1,155 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://eventos.ime.usp.br/schemas/api-defesas.schema.json",
+    "title": "API pública de defesas",
+    "description": "Contrato versionado de GET /api/defesas. Preserva os campos consumidos pelo shortcode WordPress versionado.",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+            "nivel",
+            "programa",
+            "data",
+            "horario",
+            "link",
+            "sigla",
+            "aluno",
+            "trabalho",
+            "banca",
+            "local"
+        ],
+        "properties": {
+            "nivel": {
+                "type": "string"
+            },
+            "programa": {
+                "type": "string"
+            },
+            "data": {
+                "type": "string",
+                "pattern": "^[0-9]{2}/[0-9]{2}/[0-9]{4}$"
+            },
+            "horario": {
+                "type": "string",
+                "pattern": "^[0-9]{2}:[0-9]{2}$"
+            },
+            "link": {
+                "type": ["string", "null"]
+            },
+            "sigla": {
+                "type": ["string", "null"]
+            },
+            "aluno": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["nome", "sexo", "orientadores"],
+                "properties": {
+                    "nome": {
+                        "type": ["string", "null"]
+                    },
+                    "sexo": {
+                        "type": ["string", "null"]
+                    },
+                    "orientadores": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["nome", "tipo", "sexo"],
+                            "properties": {
+                                "nome": {
+                                    "type": ["string", "null"]
+                                },
+                                "tipo": {
+                                    "type": ["string", "null"]
+                                },
+                                "sexo": {
+                                    "type": ["string", "null"]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "trabalho": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["titulo", "resumo", "palavrasChave", "title", "abstract", "keyWords"],
+                "properties": {
+                    "titulo": {
+                        "type": ["string", "null"]
+                    },
+                    "resumo": {
+                        "type": ["string", "null"]
+                    },
+                    "palavrasChave": {
+                        "type": ["string", "null"]
+                    },
+                    "title": {
+                        "type": ["string", "null"]
+                    },
+                    "abstract": {
+                        "type": ["string", "null"]
+                    },
+                    "keyWords": {
+                        "type": ["string", "null"]
+                    }
+                }
+            },
+            "banca": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["membros"],
+                "properties": {
+                    "membros": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["vinculo", "nome", "sexo", "staptp", "instituicao"],
+                            "properties": {
+                                "vinculo": {
+                                    "type": ["string", "null"]
+                                },
+                                "nome": {
+                                    "type": ["string", "null"]
+                                },
+                                "sexo": {
+                                    "type": ["string", "null"]
+                                },
+                                "staptp": {
+                                    "type": "integer",
+                                    "enum": [0, 1]
+                                },
+                                "instituicao": {
+                                    "type": ["object", "null"],
+                                    "additionalProperties": false,
+                                    "required": ["nome", "sigla"],
+                                    "properties": {
+                                        "nome": {
+                                            "type": ["string", "null"]
+                                        },
+                                        "sigla": {
+                                            "type": ["string", "null"]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "local": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["nome"],
+                "properties": {
+                    "nome": {
+                        "type": "string"
+                    }
+                }
+            }
+        }
+    }
+}
