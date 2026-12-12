@@ -27,7 +27,7 @@ class UpdateDefenseRequest extends FormRequest
             "local" => "required",
             "data" => "required|date_format:d/m/Y",
             "horario" => "required|date_format:H:i",
-            "link" => "sometimes",
+            "link" => ["sometimes", "nullable", "url", "max:255"],
             'instituicoes' => 'sometimes|array',
             'instituicoes.*.sigla' => 'required',
             'instituicoes.*.nome' => 'sometimes',
@@ -42,6 +42,8 @@ class UpdateDefenseRequest extends FormRequest
             "data.date_format" => "A data da defesa precisa estar no formato dd/mm/YYYY.",
             "horario.required" => "É necessário informar o horário da defesa.",
             "horario.date_format" => "O horário da defesa precisa estar no formato HH:ii.",
+            "link.url" => "Informe um endereço web válido para o link da defesa.",
+            "link.max" => "O link da defesa deve ter no máximo 255 caracteres.",
         ];
     }
 }

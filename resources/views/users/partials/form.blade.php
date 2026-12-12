@@ -4,7 +4,8 @@
     </div>
     <div class="col-12 col-md-6">
         <input class="custom-form-control" type="text" name="name" id="name" style="max-width:400px;"
-            value='{{ $user->name ?? ""}}'
+            required maxlength="255"
+            value="{{ old('name', $user->name ?? '') }}"
             @error('name') aria-invalid="true" aria-describedby="name-error" @enderror
         />
     </div>
@@ -26,8 +27,9 @@
         <label for="email">E-mail *</label>
     </div>
     <div class="col-12 col-md-6">
-        <input class="custom-form-control" type="text" name="email" style="max-width:400px;"
-            id="email" value='{{ $user->email ?? ""}}'
+        <input class="custom-form-control" type="email" name="email" style="max-width:400px;"
+            id="email" required maxlength="255"
+            value="{{ old('email', $user->email ?? '') }}"
             @error('email') aria-invalid="true" aria-describedby="email-error" @enderror
         />
     </div>
@@ -50,10 +52,13 @@
         <label id="roles-label">Perfis *</label>
     </div>
     <div class="col-12 col-md-6" role="group" aria-labelledby="roles-label">
+        @php
+            $selectedRoles = (array) old('roles', $user->roles->pluck('name')->all());
+        @endphp
         @foreach ($roles as $role)
             <div>
                 <input class="checkbox" type="checkbox" name="roles[]" id="check-box-{{$role->id}}" 
-                value="{{ $role->name }}" {{ $user->roles->contains("name", $role->name) ? "checked" : "" }}
+                value="{{ $role->name }}" {{ in_array($role->name, $selectedRoles, true) ? "checked" : "" }}
                 @error('roles') aria-invalid="true" aria-describedby="roles-error" @enderror />
                 <label for="check-box-{{$role->id}}">{{$role->name}}</label>
             </div>

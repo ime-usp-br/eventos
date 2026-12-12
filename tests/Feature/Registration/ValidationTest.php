@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Registration;
 
+use App\Http\Requests\StoreRegistrationRequest;
 use App\Models\Event;
 use App\Models\Registration;
 use Database\Factories\EventFactory;
@@ -191,5 +192,52 @@ class ValidationTest extends TestCase
             ->assertOk()
             ->assertSee('type="email"', false)
             ->assertSee('maxlength="255"', false);
+    }
+
+    public function test_valid_identity_document_formats_are_accepted()
+    {
+        Mail::fake();
+
+        $event = $this->openEvent();
+
+        $formats = ['12.345.678-9', '123456789', '12345678-9', '12.345.678-X', '1.234.567-8'];
+
+        foreach ($formats as $index => $format) {
+            $payload = $this->validRegistration();
+            $payload['email'] = "rg-{$index}@example.test";
+            $payload['passport'] = '';
+            $payload['rg'] = $format;
+
+            $this->post(route('registration.store', $event->slug), $payload)
+                ->assertRedirect('/')
+                ->assertSessionHasNoErrors();
+        }
+
+        $this->assertSame(count($formats), Registration::count());
+    }
+
+    public function test_invalid_identity_document_format_is_rejected()
+    {
+        Mail::fake();
+
+        $event = $this->openEvent();
+
+        $payload = $this->validRegistration();
+        $payload['passport'] = '';
+        $payload['rg'] = 'RG-INVALIDO';
+
+        $response = $this->post(route('registration.store', $event->slug), $payload);
+
+        $response->assertSessionHasErrors('rg');
+        $this->assertSame(0, Registration::count());
+    }
+
+    public function test_registration_form_exposes_the_aligned_identity_pattern()
+    {
+        $event = $this->openEvent();
+
+        $this->get(route('registration.create', $event->slug))
+            ->assertOk()
+            ->assertSee(StoreRegistrationRequest::RG_PATTERN, false);
     }
 }

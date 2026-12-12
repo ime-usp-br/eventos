@@ -87,6 +87,7 @@
             @php
                 $privacy = trans('privacy.registration', [], 'pt_BR');
                 $privacyVersion = \App\Models\Registration::privacyNoticeVersion();
+                $rgPattern = \App\Http\Requests\StoreRegistrationRequest::RG_PATTERN;
             @endphp
 
             <form method="POST" enctype="multipart/form-data" id="inscricaoForm"
@@ -245,22 +246,13 @@
 @section('javascripts_bottom')
 @parent
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-validate/1.19.0/jquery.validate.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery.inputmask/5.0.8/jquery.inputmask.min.js"></script>
 <script src="{{ asset('js/jquery-captcha.min.js').'?version=1' }}"></script>
 
 <script>
 $(document).ready(function() {
     $.validator.addMethod("rg", function(value, element) {
-        return this.optional(element) || /^[0-9]{2}\.[0-9]{3}\.[0-9]{3}-[0-9A-Za-z]{1}$/.test(value);
+        return this.optional(element) || new RegExp(@json($rgPattern)).test(value);
     }, "Por favor, digite um RG válido");
-    $('#rg').inputmask("99.999.999-*", {
-        definitions: {
-        '*': {
-            validator: "[0-9A-Za-z]",
-            casing: "upper"
-        }
-        }
-    });
   $('#inscricaoForm').validate({
     rules: {
       fullName: {

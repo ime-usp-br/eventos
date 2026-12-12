@@ -79,10 +79,11 @@
     </div>
     <div class="row col-lg">
         <div class="col-lg-auto pr-0 mt-1">
-            <label for="link">Link*:</label>
+            <label for="link">Link (opcional):</label>
         </div>
         <div class="col-lg">
-            <input class="custom-form-control" type="text" name="link" id="link"
+            <input class="custom-form-control" type="url" name="link" id="link" maxlength="255"
+                placeholder="https://..."
                 value="{{ old('link') ?? $defesa->link ?? ''}}"
                 @error('link') aria-invalid="true" aria-describedby="link-error" @enderror
             />

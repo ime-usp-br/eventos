@@ -10,6 +10,15 @@ use Illuminate\Validation\Rule;
 class StoreRegistrationRequest extends FormRequest
 {
     /**
+     * Formato de RG aceito tanto no servidor quanto no navegador.
+     *
+     * Aceita o documento com ou sem pontuação e com dígito verificador
+     * alfanumérico, cobrindo os formatos válidos mais comuns sem rejeitar
+     * dados legítimos no cliente.
+     */
+    public const RG_PATTERN = '^(?:[0-9]{1,3}(?:[.]?[0-9]{3}){2}-?[0-9A-Za-z]|[0-9]{1,3}(?:[.]?[0-9]{3}){3})$';
+
+    /**
      * Determine if the user is authorized to make this request.
      *
      * @return bool
@@ -31,7 +40,13 @@ class StoreRegistrationRequest extends FormRequest
             "nickname" => "required|string|max:255",
             "email" => "required|string|email|max:255",
             "passport" => "nullable|string|max:255|required_without:rg",
-            "rg" => "nullable|string|max:255|required_without:passport",
+            "rg" => [
+                "nullable",
+                "string",
+                "max:255",
+                "required_without:passport",
+                "regex:/".self::RG_PATTERN."/",
+            ],
             "phone" => "required|string|max:255",
             "affiliation" => "required|string|max:255",
             "position" => "required|string|max:255",
@@ -53,6 +68,7 @@ class StoreRegistrationRequest extends FormRequest
     public function messages()
     {
         return [
+            "rg.regex" => "O RG informado não está em um formato válido.",
             "privacy_consent.required" => "É necessário declarar ciência do aviso de privacidade para concluir a inscrição.",
             "privacy_consent.accepted" => "É necessário declarar ciência do aviso de privacidade para concluir a inscrição.",
             "consent_version.required" => "A versão do aviso de privacidade não foi informada.",
