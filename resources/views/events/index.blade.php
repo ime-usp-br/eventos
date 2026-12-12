@@ -81,7 +81,7 @@
                                         </div>
                                     @endif
                                     @if(Auth::user()->hasRole(["Administrador", "Moderador"]) or $evento->cadastradorID==Auth::user()->id)
-                                        @if($evento->inscritos()->exists() or $evento->inscricaoPeloSistema)
+                                        @if($evento->inscritos_count > 0 or $evento->inscricaoPeloSistema)
                                             <div class="col-sm-auto pl-2">
                                                 <a class="btn btn-outline-dark btn-sm"
                                                     data-toggle="tooltip" data-placement="top"
@@ -219,6 +219,12 @@
                 @endforeach
             @else
                 <p class="text-center">Não há eventos cadastrados</p>
+            @endif
+
+            @if($eventos->hasPages())
+                <div class="d-flex justify-content-center">
+                    {{ $eventos->links('pagination::bootstrap-4') }}
+                </div>
             @endif
 
             <div class="modal fade" id="destructiveConfirmationModal" tabindex="-1" role="dialog"

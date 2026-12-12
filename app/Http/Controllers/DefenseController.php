@@ -9,13 +9,20 @@ use App\Models\Defense;
 use App\Models\DefenseAuditLog;
 use App\Models\Location;
 use App\Models\Institution;
+use App\Services\PublicAgendaQueryService;
 use Carbon\Carbon;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Auth;
 
 class DefenseController extends Controller
 {
+    public const DEFENSES_PER_PAGE = 15;
+
+    public const DEFENSES_MAX_ROWS = 500;
+
     /**
      * Display a listing of the resource.
      *
@@ -31,17 +38,19 @@ class DefenseController extends Controller
 
         $validated = $request->validated();
 
+        $query = app(PublicAgendaQueryService::class)->defenseListing();
+
         if(isset($validated["filtro"])){
             if($validated["filtro"] == "passados"){
-                $defesas = Defense::whereHas("trabalho")->whereNotNull("data")->where("data","<", date("Y-m-d"))->get();
+                $query->whereNotNull("data")->where("data","<", date("Y-m-d"));
             }elseif($validated["filtro"] == "futuros"){
-                $defesas = Defense::whereHas("trabalho")->whereNotNull("data")->where("data",">=", date("Y-m-d"))->get();
+                $query->whereNotNull("data")->where("data",">=", date("Y-m-d"));
             }elseif($validated["filtro"] == "nao_agendadas"){
-                $defesas = Defense::whereHas("trabalho")->whereNull("data")->get();
+                $query->whereNull("data");
             }
-        }else{
-            $defesas = Defense::whereHas("trabalho")->get();
         }
+
+        $defesas = $query->orderBy("id")->limit(self::DEFENSES_MAX_ROWS)->get();
 
         $defesas = $defesas->sort(function($a, $b){
             $dataDeA = $a->data ? Carbon::createFromFormat('d/m/Y', $a->data)->format('Y-m-d') : null;
@@ -76,7 +85,20 @@ class DefenseController extends Controller
             }elseif($a->aluno->nome > $b->aluno->nome){
                 return -1;
             }
-        })->reverse();
+        })->reverse()->values();
+
+        $page = (int) Paginator::resolveCurrentPage();
+
+        $defesas = new LengthAwarePaginator(
+            $defesas->forPage($page, self::DEFENSES_PER_PAGE)->values(),
+            $defesas->count(),
+            self::DEFENSES_PER_PAGE,
+            $page,
+            [
+                "path" => Paginator::resolveCurrentPath(),
+                "query" => collect($request->query())->except("page")->all(),
+            ]
+        );
 
         return view("defenses.index", compact(["defesas"]));
     }
@@ -172,6 +194,8 @@ class DefenseController extends Controller
 
         $defense->update($validated);
 
+        $this->flushPublicAgenda();
+
         return redirect("defenses");
     }
 
@@ -226,6 +250,8 @@ class DefenseController extends Controller
             $defense->delete();
         });
 
+        $this->flushPublicAgenda();
+
         return redirect("defenses");
     }
 
@@ -239,6 +265,8 @@ class DefenseController extends Controller
             ]);
         }
 
+        $this->flushPublicAgenda();
+
         return back()->with('alert-success', 'Importação de defesas do Replicado concluída.');
     }
 
@@ -249,6 +277,14 @@ class DefenseController extends Controller
         }
 
         abort(405);
+    }
+
+    /**
+     * Invalida o cache curto da agenda pública após mutações de defesas.
+     */
+    private function flushPublicAgenda(): void
+    {
+        app(PublicAgendaQueryService::class)->flush();
     }
 
 }

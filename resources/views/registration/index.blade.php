@@ -52,6 +52,12 @@
             @else
                 <p class="text-center">Não há inscritos neste evento</p>                
             @endif
+
+            @if($inscritos->hasPages())
+                <div class="d-flex justify-content-center">
+                    {{ $inscritos->links('pagination::bootstrap-4') }}
+                </div>
+            @endif
         </div>
     </div>
 </div>

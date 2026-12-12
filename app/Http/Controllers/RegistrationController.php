@@ -27,6 +27,8 @@ class RegistrationController extends Controller
     private const ANONYMIZED_SELF_EXPRESSION =
         "email = CONCAT('anonimizado+', id, '@anonimizado.local')";
 
+    public const REGISTRATIONS_PER_PAGE = 20;
+
     /**
      * Display a listing of the resource.
      *
@@ -42,7 +44,10 @@ class RegistrationController extends Controller
             return redirect("/login");
         }
 
-        $inscritos = $event->inscritos;
+        $inscritos = $event->inscritos()
+            ->orderByDesc("created_at")
+            ->orderByDesc("id")
+            ->paginate(self::REGISTRATIONS_PER_PAGE);
 
         return view("registration.index", ["evento"=>$event,"inscritos"=>$inscritos]);
     }

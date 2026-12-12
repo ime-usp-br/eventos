@@ -99,7 +99,8 @@
                                             <td>{{$defesa2->horario}}</td>
                                             <td>{{$defesa2->local->nome}}</td>
                                             <td>{{$defesa2->aluno->nome}}</td>
-                                            <td>{{ $defesa2->aluno->getOrientador()->sexo == "M" ? "Prof. Dr. " : "Profa. Dra. " }}{{ $defesa2->aluno->getOrientador()->nome }}</td>
+                                            @php $orientador = $defesa2->aluno->orientadores->where('tipo', 'Orientador')->first(); @endphp
+                                            <td>{{ $orientador?->sexo == "M" ? "Prof. Dr. " : "Profa. Dra. " }}{{ $orientador?->nome }}</td>
                                             <td>{{$defesa2->nivel}}</td>
                                             <td>{{$defesa2->sigla}}</td>
                                         </tr>
@@ -135,9 +136,20 @@
 
                                     <p class="txt-banca-titulo">Comissão julgadora</p>
 
-                                    <p class="txt-banca">{{ $defesa->banca->getPresidente()->sexo == "M" ? "Prof. Dr. " : "Profa. Dra. " }}{{ $defesa->banca->getPresidente()->nome }}{{ $defesa->banca->getPresidente()->instituicao ? ", ".$defesa->banca->getPresidente()->instituicao->sigla : "" }}</p>
+                                    @php
+                                        $presidente = $defesa->banca->membros->where('vinculo', 'Presidente')->first();
+                                        $titulares = $defesa->banca->membros->where('staptp', true);
 
-                                    @foreach($defesa->banca->getTitulares() as $titular)
+                                        if ($titulares->isNotEmpty()) {
+                                            $titulares = $titulares->where('vinculo', '!=', 'Presidente');
+                                        } else {
+                                            $titulares = $defesa->banca->membros->where('vinculo', 'Titular');
+                                        }
+                                    @endphp
+
+                                    <p class="txt-banca">{{ $presidente?->sexo == "M" ? "Prof. Dr. " : "Profa. Dra. " }}{{ $presidente?->nome }}{{ $presidente?->instituicao ? ", ".$presidente->instituicao->sigla : "" }}</p>
+
+                                    @foreach($titulares as $titular)
                                         <p class="txt-banca">{{ $titular->sexo == "M" ? "Prof. Dr. " : "Profa. Dra. " }}{{ $titular->nome }}{{ $titular->instituicao ? ", ".$titular->instituicao->sigla : "" }}</p>
                                     @endforeach
 

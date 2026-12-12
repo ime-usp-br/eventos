@@ -23,13 +23,20 @@ use App\Models\Kind;
 use App\Services\HtmlSanitizer;
 use App\Services\Privacy\PrivacyQuarantineManager;
 use App\Services\PrivacyRetentionService;
+use App\Services\PublicAgendaQueryService;
 use Carbon\Carbon;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use RuntimeException;
 use Auth;
 use Throwable;
 
 class EventController extends Controller
 {
+    public const EVENTS_PER_PAGE = 15;
+
+    public const EVENTS_MAX_ROWS = 500;
+
     /**
      * Display a listing of the resource.
      *
@@ -43,27 +50,34 @@ class EventController extends Controller
 
         $validated = $request->validated();
 
+        $query = Event::with(["tipo", "local", "modalidade", "idioma", "criador", "anexos"])
+            ->withCount("inscritos");
+
         if(isset($validated["filtro"])){
             if($validated["filtro"] == "passados"){
-                $eventos = Event::whereNotNull("dataFinal")->where("dataFinal","<", date("Y-m-d"))
-                                    ->orWhere(function($query){
-                                        $query->whereNull("dataFinal")->where("dataInicial", "<", date("Y-m-d"));
-                                    })->get();
+                $query->where(function($group){
+                    $group->whereNotNull("dataFinal")->where("dataFinal","<", date("Y-m-d"))
+                        ->orWhere(function($query){
+                            $query->whereNull("dataFinal")->where("dataInicial", "<", date("Y-m-d"));
+                        });
+                });
             }elseif($validated["filtro"] == "futuros"){
-                $eventos = Event::whereNotNull("dataFinal")->where("dataFinal",">=", date("Y-m-d"))
-                                    ->orWhere(function($query){
-                                        $query->whereNull("dataFinal")->where("dataInicial", ">=", date("Y-m-d"));
-                                    })->get();
+                $query->where(function($group){
+                    $group->whereNotNull("dataFinal")->where("dataFinal",">=", date("Y-m-d"))
+                        ->orWhere(function($query){
+                            $query->whereNull("dataFinal")->where("dataInicial", ">=", date("Y-m-d"));
+                        });
+                });
             }elseif($validated["filtro"] == "nao_aprovados"){
-                $eventos = Event::where("aprovado", false)->get();
+                $query->where("aprovado", false);
             }
-        }else{
-            $eventos = Event::all();
         }
 
         if(!Auth::user()->hasRole(["Administrador", "Moderador"])){
-            $eventos = $eventos->where("cadastradorID", Auth::user()->id);
+            $query->where("cadastradorID", Auth::user()->id);
         }
+
+        $eventos = $query->orderBy("id")->limit(self::EVENTS_MAX_ROWS)->get();
 
         $eventos = $eventos->sort(function($a,$b){
             $dataInitDeA = Carbon::createFromFormat("d/m/Y", $a->dataInicial)->format("Y-m-d");
@@ -106,8 +120,21 @@ class EventController extends Controller
             }elseif(!$aVaiAcontecer and !$bVaiAcontecer and $dataInitDeA < $dataInitDeB){
                 return -1;
             }
-        })->reverse();
-        
+        })->reverse()->values();
+
+        $page = (int) Paginator::resolveCurrentPage();
+
+        $eventos = new LengthAwarePaginator(
+            $eventos->forPage($page, self::EVENTS_PER_PAGE)->values(),
+            $eventos->count(),
+            self::EVENTS_PER_PAGE,
+            $page,
+            [
+                "path" => Paginator::resolveCurrentPath(),
+                "query" => collect($request->query())->except("page")->all(),
+            ]
+        );
+
         return view("events.index", compact(["eventos"]));
     }
 
@@ -242,6 +269,8 @@ class EventController extends Controller
             throw $exception;
         }
 
+        $this->flushPublicAgenda();
+
         return redirect("/events");
     }
 
@@ -370,6 +399,8 @@ class EventController extends Controller
             $event->save();
         }
 
+        $this->flushPublicAgenda();
+
         return redirect("/events");
     }
 
@@ -456,6 +487,8 @@ class EventController extends Controller
             ]);
         }
 
+        $this->flushPublicAgenda();
+
         return redirect("/events");
     }
 
@@ -513,6 +546,8 @@ class EventController extends Controller
             Mail::to($event->criador->email)->send(new NotifyUserAboutEvent($event));
         }
 
+        $this->flushPublicAgenda();
+
         return back();
     }
 
@@ -542,6 +577,8 @@ class EventController extends Controller
                 $validated["justificativa"] ?? null
             );
         });
+
+        $this->flushPublicAgenda();
 
         return back();
     }
@@ -591,5 +628,13 @@ class EventController extends Controller
             ],
             "ocorrido_em" => $ocorridoEm,
         ]);
+    }
+
+    /**
+     * Invalida o cache curto da agenda pública após mutações de eventos.
+     */
+    private function flushPublicAgenda(): void
+    {
+        app(PublicAgendaQueryService::class)->flush();
     }
 }

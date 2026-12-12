@@ -19,13 +19,9 @@
         </div>
 
         @php
-          $eventos = App\Models\Event::where("aprovado", true)->where(function($query){
-              $query->whereNotNull("dataFinal")->where("dataFinal",">=", date("Y-m-d"))
-                ->orWhere(function($query2){
-                  $query2->whereNull("dataFinal")->where("dataInicial", ">=", date("Y-m-d"));
-              });
-            })->orderBy("dataInicial")->get();
-          $defesas = App\Models\Defense::whereHas("local")->whereNotNull(["data","horario"])->where("data", ">=", date("Y-m-d"))->orderBy("data")->get();
+          $agenda = app(\App\Services\PublicAgendaQueryService::class);
+          $eventos = $agenda->upcomingEvents();
+          $defesas = $agenda->upcomingDefenses();
         @endphp
 
         @if($eventos->isNotEmpty() or $defesas->isNotEmpty())
@@ -152,23 +148,23 @@
                         </div>
 
                         <div class="row custom-form-group">
-                            <div class="row col-lg {{ $defesa->aluno->orientadores()->where('tipo', 'Coorientador')->exists() ? 'lg-pb-3' : '' }}">
+                            <div class="row col-lg {{ $defesa->aluno->orientadores->where('tipo', 'Coorientador')->isNotEmpty() ? 'lg-pb-3' : '' }}">
                                 <div class="col-lg-auto pr-0">
-                                    <label for="dataInicial">Orientador{!! count($defesa->aluno->orientadores()->where("tipo", "Orientador")->get()) > 1 ? "es" : "" !!}:</label>
+                                    <label for="dataInicial">Orientador{!! $defesa->aluno->orientadores->where("tipo", "Orientador")->count() > 1 ? "es" : "" !!}:</label>
                                 </div>
                                 <div class="col-lg-auto">
-                                    @foreach($defesa->aluno->orientadores()->where("tipo", "Orientador")->get() as $orientador)
+                                    @foreach($defesa->aluno->orientadores->where("tipo", "Orientador") as $orientador)
                                         {!! $orientador->nome !!}<br>
                                     @endforeach
                                 </div>
                             </div>
-                            @if($defesa->aluno->orientadores()->where('tipo', 'Coorientador')->exists())
+                            @if($defesa->aluno->orientadores->where('tipo', 'Coorientador')->isNotEmpty())
                             <div class="row col-lg">
                                 <div class="col-lg-auto pr-0">
-                                    <label for="dataInicial">Coorientador{!! count($defesa->aluno->orientadores()->where("tipo", "Coorientador")->get()) > 1 ? "es" : "" !!}:</label>
+                                    <label for="dataInicial">Coorientador{!! $defesa->aluno->orientadores->where("tipo", "Coorientador")->count() > 1 ? "es" : "" !!}:</label>
                                 </div>
                                 <div class="col-lg-auto">
-                                    @foreach($defesa->aluno->orientadores()->where("tipo", "Coorientador")->get() as $coorientador)
+                                    @foreach($defesa->aluno->orientadores->where("tipo", "Coorientador") as $coorientador)
                                         {!! $coorientador->nome !!}<br>
                                     @endforeach
                                 </div>
@@ -223,7 +219,7 @@
                                             <label>Presidente:</label>
                                         </div>
                                         <div class="col-lg-auto">
-                                            @foreach($defesa->banca->membros()->where("vinculo", "Presidente")->get() as $membro)
+                                            @foreach($defesa->banca->membros->where("vinculo", "Presidente") as $membro)
                                                 {!! $membro->nome.( $membro->staptp ? " (P) " : " " ).( $membro->instituicao->sigla ?? "" ) !!}<br>
                                             @endforeach
                                         </div>
@@ -233,28 +229,28 @@
                                             <label>Titulares:</label>
                                         </div>
                                         <div class="col-lg-auto">
-                                            @foreach($defesa->banca->membros()->where("vinculo", "Titular")->get() as $membro)
+                                            @foreach($defesa->banca->membros->where("vinculo", "Titular") as $membro)
                                                 {!! $membro->nome.( $membro->staptp ? " (P) " : " " ).( $membro->instituicao->sigla ?? "" ) !!}<br>
                                             @endforeach
                                         </div>
                                     </div>
-                                    <div class="row col-lg {{ $defesa->banca->membros()->where('vinculo', 'Substituto')->exists() ? 'lg-pb-3' : '' }}">
+                                    <div class="row col-lg {{ $defesa->banca->membros->where('vinculo', 'Substituto')->isNotEmpty() ? 'lg-pb-3' : '' }}">
                                         <div class="col-lg-auto pr-0">
                                             <label>Suplentes:</label>
                                         </div>
                                         <div class="col-lg-auto">
-                                            @foreach($defesa->banca->membros()->where("vinculo", "Suplente")->get() as $membro)
+                                            @foreach($defesa->banca->membros->where("vinculo", "Suplente") as $membro)
                                                 {!! $membro->nome.( $membro->staptp ? " (P) " : " " ).( $membro->instituicao->sigla ?? "" ) !!}<br>
                                             @endforeach
                                         </div>
                                     </div>
-                                    @if($defesa->banca->membros()->where('vinculo', 'Substituto')->exists())
+                                    @if($defesa->banca->membros->where('vinculo', 'Substituto')->isNotEmpty())
                                         <div class="row col-lg">
                                             <div class="col-lg-auto pr-0">
                                                 <label>Substitutos:</label>
                                             </div>
                                             <div class="col-lg-auto">
-                                                @foreach($defesa->banca->membros()->where("vinculo", "Substituto")->get() as $membro)
+                                                @foreach($defesa->banca->membros->where("vinculo", "Substituto") as $membro)
                                                 {!! $membro->nome.( $membro->staptp ? " (P) " : " " ).( $membro->instituicao->sigla ?? "" ) !!}<br>
                                                 @endforeach
                                             </div>
