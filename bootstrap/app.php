@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Middleware\AttachCorrelationId;
 use App\Http\Middleware\AuditImpersonation;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\RedirectIfAuthenticated;
 use App\Http\Middleware\TrustProxies as TrustedProxyMiddleware;
+use App\Providers\QueueCorrelationServiceProvider;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,7 +17,12 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
     )
+    ->withProviders([
+        QueueCorrelationServiceProvider::class,
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(AttachCorrelationId::class);
+
         $middleware->replace(
             \Illuminate\Http\Middleware\TrustProxies::class,
             TrustedProxyMiddleware::class,
