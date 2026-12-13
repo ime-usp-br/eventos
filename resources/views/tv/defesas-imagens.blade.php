@@ -21,6 +21,26 @@
         <link href="{{ asset('css/tv/bootstrap.min.css') }}" rel="stylesheet" />
         <link href="{{ asset('css/tv/styles.css').'?v=2' }}" rel="stylesheet" />
 
+        <style>
+            .tv-controle {
+                position: fixed;
+                top: 0.75rem;
+                right: 0.75rem;
+                z-index: 1080;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .carousel-item {
+                    transition: none !important;
+                }
+
+                .carousel-control-prev,
+                .carousel-control-next {
+                    transition: none !important;
+                }
+            }
+        </style>
+
 
         <!-- JQuery -->
         <script src="{{ asset('js/tv/jquery-3.6.0.min.js') }}"></script>
@@ -43,6 +63,15 @@
             </div>
         </div>
         <div class="container-fluid p-0" id="page">
+            <main role="main" id="main-content" tabindex="-1">
+            <div class="tv-controle">
+                <button type="button"
+                        id="tv-carousel-toggle"
+                        class="btn btn-light"
+                        aria-label="Pausar apresentação automática">
+                    Pausar
+                </button>
+            </div>
             <div id="carouselExampleSlidesOnly" class="carousel slide" data-bs-ride="carousel">
                 <div class="carousel-inner">
                     @php $first = true; @endphp
@@ -79,7 +108,8 @@
                                 </table>
                             </div>
 
-                            <img src="{{ asset('img/qrcode_defesas.png') }}" class="lateral-qrcode" />
+                            <img src="{{ asset('img/qrcode_defesas.png') }}" class="lateral-qrcode"
+                                alt="QR Code com o endereço www.ime.usp.br/defesas" />
                             <p class="text-center">www.ime.usp.br/defesas</p>
                         </div>
 
@@ -95,7 +125,8 @@
 
                                     <p class="lateral-local-titulo">{{$defesa->local->nome}}</p>
 
-                                    <img src="{{ asset('img/qrcode_defesas.png') }}" class="lateral-qrcode" />
+                                    <img src="{{ asset('img/qrcode_defesas.png') }}" class="lateral-qrcode"
+                                        alt="QR Code com o endereço www.ime.usp.br/defesas" />
 
                                     <p class="lateral-url">www.ime.usp.br/defesas</p>
                                 </div>
@@ -138,17 +169,20 @@
                             @php $first = false; @endphp
                             <div class="row">
                                 @if(explode(".",$imagem)[1] == "mp4")
-                                    <video loop="true" autoplay="autoplay" controls muted>
+                                    <video loop="true" autoplay="autoplay" controls muted
+                                        aria-label="Vídeo de divulgação da TV">
                                         <source src="{{ asset('storage/tv/imagens/'.$imagem) }}" type="video/mp4" />
                                     </video>
                                 @else
-                                    <img src="{{ asset('storage/tv/imagens/'.$imagem) }}" style="max-height: 100%;">
+                                    <img src="{{ asset('storage/tv/imagens/'.$imagem) }}"
+                                        alt="Imagem de divulgação da TV" style="max-height: 100%;">
                                 @endif
                             </div>
                         </div>
                     @endforeach
                 </div>
             </div>
+            </main>
             <div id="footer" style="display:none;">
                 <div class="row">
                     <div class="col-1"></div>
@@ -160,6 +194,49 @@
                 </div>
             </div>
         </div>
+        <script>
+            (function () {
+                var carouselElement = document.getElementById('carouselExampleSlidesOnly');
+                var toggle = document.getElementById('tv-carousel-toggle');
+
+                if (!carouselElement || !toggle || !window.bootstrap) {
+                    return;
+                }
+
+                var carousel = bootstrap.Carousel.getOrCreateInstance(carouselElement, { ride: 'carousel' });
+                var reduceMotion = window.matchMedia
+                    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+                function setPaused(paused) {
+                    toggle.dataset.paused = paused ? 'true' : 'false';
+                    toggle.textContent = paused ? 'Retomar' : 'Pausar';
+                    toggle.setAttribute(
+                        'aria-label',
+                        paused ? 'Retomar apresentação automática' : 'Pausar apresentação automática'
+                    );
+                }
+
+                if (reduceMotion) {
+                    carousel.pause();
+                    setPaused(true);
+                } else {
+                    carousel.cycle();
+                    setPaused(false);
+                }
+
+                toggle.addEventListener('click', function () {
+                    if (toggle.dataset.paused === 'true') {
+                        carousel.cycle();
+                        toggle.dataset.paused = 'false';
+                        setPaused(false);
+                    } else {
+                        carousel.pause();
+                        toggle.dataset.paused = 'true';
+                        setPaused(true);
+                    }
+                });
+            })();
+        </script>
     </body>
 </html>
 

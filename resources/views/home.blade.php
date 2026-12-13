@@ -38,8 +38,19 @@
             </tr>
 
             @foreach($eventos as $evento)
-              <tr data-toggle="collapse"  class="accordion-toggle" data-target="{{ '#collapse-evento'.$evento->id }}">
-                <td style="vertical-align: middle;">{{ $evento->titulo }}</td>
+              <tr>
+                <td style="vertical-align: middle;">
+                  <button type="button" class="btn btn-link btn-sm accordion-toggle p-0 text-left"
+                    data-toggle="collapse"
+                    data-target="{{ '#collapse-evento'.$evento->id }}"
+                    aria-expanded="false"
+                    aria-controls="{{ 'collapse-evento'.$evento->id }}"
+                    aria-label="Expandir detalhes do evento {{ $evento->titulo }}"
+                  >
+                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                    {{ $evento->titulo }}
+                  </button>
+                </td>
                 <td class="d-none d-sm-table-cell">{{ $evento->nomeOrganizador }}</td>
                 <td style="vertical-align: middle;text-align: center;">{{ $evento->tipo->nome }}</td>
                 <td style="vertical-align: middle;text-align: center;">{{ $evento->dataInicial . ( $evento->dataFinal ? " à " . $evento->dataFinal : "") }}</td>
@@ -117,8 +128,19 @@
             @endforeach
 
             @foreach($defesas as $defesa)
-              <tr data-toggle="collapse"  class="accordion-toggle" data-target="{{ '#collapse-defesa'.$defesa->id }}">
-                <td style="vertical-align: middle;">{!! $defesa->trabalho->titulo !!} </td>
+              <tr>
+                <td style="vertical-align: middle;">
+                  <button type="button" class="btn btn-link btn-sm accordion-toggle p-0 text-left"
+                    data-toggle="collapse"
+                    data-target="{{ '#collapse-defesa'.$defesa->id }}"
+                    aria-expanded="false"
+                    aria-controls="{{ 'collapse-defesa'.$defesa->id }}"
+                    aria-label="Expandir detalhes da defesa de {{ $defesa->aluno->nome }}"
+                  >
+                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                    {!! $defesa->trabalho->titulo !!}
+                  </button>
+                </td>
                 <td class="d-none d-sm-table-cell">{{ $defesa->aluno->nome }}</td>
                 <td style="vertical-align: middle;text-align: center;">{{ str_contains($defesa->nivel, "Doutorado") ? "Defesa de Doutorado" : "Defesa de Mestrado" }}</td>
                 <td style="vertical-align: middle;text-align: center;">{{ $defesa->data }}</td>
