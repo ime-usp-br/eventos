@@ -543,7 +543,7 @@ class EventController extends Controller
         });
 
         if($validated["sendUserEmail"]){
-            Mail::to($event->criador->email)->send(new NotifyUserAboutEvent($event));
+            Mail::to($event->criador->email)->queue(new NotifyUserAboutEvent($event));
         }
 
         $this->flushPublicAgenda();

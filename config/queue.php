@@ -1,5 +1,8 @@
 <?php
 
+$workerTimeout = (int) env('QUEUE_WORKER_TIMEOUT', 300);
+$retryAfter = (int) env('QUEUE_RETRY_AFTER', $workerTimeout + 30);
+
 return [
 
     /*
@@ -14,6 +17,19 @@ return [
     */
 
     'default' => env('QUEUE_CONNECTION', 'sync'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Worker Timeout
+    |--------------------------------------------------------------------------
+    |
+    | Maximum number of seconds the queue worker may hold a job before it is
+    | killed. It mirrors QUEUE_WORKER_TIMEOUT consumed by docker/entrypoint.sh
+    | so the visibility window can be derived above the worker timeout.
+    |
+    */
+
+    'worker_timeout' => $workerTimeout,
 
     /*
     |--------------------------------------------------------------------------
@@ -38,7 +54,7 @@ return [
             'driver' => 'database',
             'table' => 'jobs',
             'queue' => 'default',
-            'retry_after' => 90,
+            'retry_after' => $retryAfter,
             'after_commit' => false,
         ],
 
@@ -46,7 +62,7 @@ return [
             'driver' => 'beanstalkd',
             'host' => 'localhost',
             'queue' => 'default',
-            'retry_after' => 90,
+            'retry_after' => $retryAfter,
             'block_for' => 0,
             'after_commit' => false,
         ],
@@ -66,7 +82,7 @@ return [
             'driver' => 'redis',
             'connection' => 'default',
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => 90,
+            'retry_after' => $retryAfter,
             'block_for' => null,
             'after_commit' => false,
         ],

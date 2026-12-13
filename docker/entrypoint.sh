@@ -23,6 +23,7 @@ cd /var/www
 ROLE="${CONTAINER_ROLE:-web}"
 PROJECT_NAME="${PROJECT_NAME:-eventos}"
 DEPLOY_ENV="${DEPLOY_ENV:-${APP_ENV:-}}"
+WORKER_TIMEOUT="${QUEUE_WORKER_TIMEOUT:-300}"
 
 case "${DEPLOY_ENV}" in
     local|development) DEPLOY_ENV="dev" ;;
@@ -42,6 +43,42 @@ fail() {
     printf '[eventos][%s] ERRO: %s\n' "${ROLE}" "$*" >&2
     exit 1
 }
+
+case "${WORKER_TIMEOUT}" in
+    ''|*[!0-9]*) fail "QUEUE_WORKER_TIMEOUT deve ser numérico: ${WORKER_TIMEOUT}" ;;
+esac
+
+if [ -n "${QUEUE_RETRY_AFTER:-}" ]; then
+    case "${QUEUE_RETRY_AFTER}" in
+        ''|*[!0-9]*) fail "QUEUE_RETRY_AFTER deve ser numérico: ${QUEUE_RETRY_AFTER}" ;;
+    esac
+
+    if [ "${QUEUE_RETRY_AFTER}" -le "${WORKER_TIMEOUT}" ]; then
+        fail "QUEUE_RETRY_AFTER (${QUEUE_RETRY_AFTER}) deve ser estritamente maior que QUEUE_WORKER_TIMEOUT (${WORKER_TIMEOUT})."
+    fi
+fi
+
+# Em produção, tarefas falhas não podem ser descartadas silenciosamente.
+# QUEUE_FAILED_DRIVER=null usa NullFailedJobProvider, que descarta o job sem
+# qualquer registro auditável. Falha fechado antes de iniciar o trabalhador.
+guard_failed_job_monitoring() {
+    [ "${DEPLOY_ENV}" = "prod" ] || return 0
+
+    __failed_driver="${QUEUE_FAILED_DRIVER:-database-uuids}"
+
+    case "${__failed_driver}" in
+        null)
+            fail "QUEUE_FAILED_DRIVER=null descarta tarefas falhas silenciosamente; use database-uuids em produção."
+            ;;
+        database-uuids|database)
+            ;;
+        *)
+            log "ALERTA: QUEUE_FAILED_DRIVER=${__failed_driver} não persiste tarefas falhas em banco em produção."
+            ;;
+    esac
+}
+
+guard_failed_job_monitoring
 
 # Retorna o arquivo mais recente de um diretório para o glob informado.
 latest_backup_file() {
@@ -209,7 +246,7 @@ case "${ROLE}" in
         exec php artisan queue:work \
             --sleep=3 \
             --tries=3 \
-            --timeout=300 \
+            --timeout="${WORKER_TIMEOUT}" \
             --max-time=3600
         ;;
     scheduler)

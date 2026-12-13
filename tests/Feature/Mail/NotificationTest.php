@@ -57,6 +57,7 @@ class NotificationTest extends TestCase
         Mail::assertQueued(NotifyModeratorAboutEvent::class, function ($mail) use ($moderator) {
             return $mail->hasTo($moderator->email);
         });
+        Mail::assertNothingSent();
     }
 
     public function test_event_approval_notifies_creator_by_email()
@@ -81,8 +82,9 @@ class NotificationTest extends TestCase
         $response->assertRedirect();
         $this->assertTrue((bool) $event->fresh()->aprovado);
 
-        Mail::assertSent(NotifyUserAboutEvent::class, function ($mail) use ($creator) {
+        Mail::assertQueued(NotifyUserAboutEvent::class, function ($mail) use ($creator) {
             return $mail->hasTo($creator->email);
         });
+        Mail::assertNothingSent();
     }
 }

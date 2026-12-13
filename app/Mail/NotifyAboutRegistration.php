@@ -8,7 +8,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
 use App\Models\Event;
 
-class NotifyAboutRegistration extends Mailable
+class NotifyAboutRegistration extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
