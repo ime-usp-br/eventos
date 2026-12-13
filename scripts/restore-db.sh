@@ -11,6 +11,8 @@
 # =============================================================================
 set -eu
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
 FILE=""
 CONFIRM_PROD="false"
 DEPLOY_ENV="${DEPLOY_ENV:-${APP_ENV:-}}"
@@ -21,6 +23,7 @@ DB_DATABASE="${DB_DATABASE:-${DB_NAME:-}}"
 DB_USERNAME="${DB_USERNAME:-${DB_USER:-}}"
 DB_PASSWORD="${DB_PASSWORD:-${DB_PASS:-}}"
 DATABASE_URL="${DATABASE_URL:-}"
+BACKUP_DIR="${BACKUP_DIR:-backups}"
 
 usage() {
     printf 'Uso: %s [--confirm-prod] <arquivo.sql|arquivo.sql.gz>\n' "$0"
@@ -100,24 +103,24 @@ case "${DEPLOY_ENV}" in
     "") DEPLOY_ENV="unknown" ;;
 esac
 
-# Checksum, quando disponível.
-if [ -f "${FILE}.sha256" ]; then
-    file_dir="$(dirname "${FILE}")"
-    file_base="$(basename "${FILE}")"
-    if command -v sha256sum >/dev/null 2>&1; then
-        (cd "${file_dir}" && sha256sum -c "${file_base}.sha256") \
-            || fail "checksum não confere: ${FILE}.sha256"
-    elif command -v shasum >/dev/null 2>&1; then
-        expected="$(cat "${FILE}.sha256" | awk '{print $1}')"
-        actual="$(shasum -a 256 "${FILE}" | awk '{print $1}')"
-        [ "${expected}" = "${actual}" ] || fail "checksum não confere: ${FILE}.sha256"
-    else
-        fail "sha256sum/shasum não encontrado para validar o checksum."
-    fi
-    printf '[restore-db] checksum OK\n' >&2
+# Integridade obrigatória (CTN-004/RGN-031): sem .sha256 válido a restauração
+# destrutiva é recusada. O arquivo é gerado pelos scripts oficiais de backup.
+[ -f "${FILE}.sha256" ] \
+    || fail "checksum ausente: ${FILE}.sha256 (gere o backup com scripts/backup-db.sh)."
+
+file_dir="$(dirname "${FILE}")"
+file_base="$(basename "${FILE}")"
+if command -v sha256sum >/dev/null 2>&1; then
+    (cd "${file_dir}" && sha256sum -c "${file_base}.sha256") \
+        || fail "checksum não confere: ${FILE}.sha256"
+elif command -v shasum >/dev/null 2>&1; then
+    expected="$(awk '{print $1}' "${FILE}.sha256")"
+    actual="$(shasum -a 256 "${FILE}" | awk '{print $1}')"
+    [ "${expected}" = "${actual}" ] || fail "checksum não confere: ${FILE}.sha256"
 else
-    printf '[restore-db] aviso: %s.sha256 não encontrado; seguindo sem checksum.\n' "${FILE}" >&2
+    fail "sha256sum/shasum não encontrado para validar o checksum."
 fi
+printf '[restore-db] checksum OK\n' >&2
 
 validate_connection() {
     if [ "${DB_CONNECTION}" = "pgsql" ]; then
@@ -168,6 +171,33 @@ else
     [ "${answer}" = "RESTORE" ] || fail "confirmação inválida; nada foi alterado."
 fi
 
+# Salvaguarda prévia obrigatória (CTN-004/RGN-031): captura o estado atual do
+# banco, com checksum, antes de sobrescrever. Se a captura falhar, aborta.
+# A retenção do filho é neutralizada (BACKUP_RETENTION_DAYS=0): sem isso, a
+# varredura de retenção disparada dentro da salvaguarda apagaria o próprio
+# arquivo em restauração quando ele for mais antigo que BACKUP_RETENTION_DAYS,
+# cenário típico de rollback para uma cópia antiga (FIS-001).
+capture_safeguard() {
+    SCRIPT_DIR="${SCRIPT_DIR:-$(dirname "$0")}"
+    SAFEGUARD_DIR="${RESTORE_SAFEGUARD_DIR:-${BACKUP_DIR:-backups}}"
+    mkdir -p "${SAFEGUARD_DIR}"
+    printf '[restore-db] capturando salvaguarda prévia em %s\n' "${SAFEGUARD_DIR}" >&2
+    if ! BACKUP_DIR="${SAFEGUARD_DIR}" \
+        BACKUP_RETENTION_DAYS=0 \
+        DB_CONNECTION="${DB_CONNECTION}" \
+        DB_HOST="${DB_HOST}" \
+        DB_PORT="${DB_PORT}" \
+        DB_DATABASE="${DB_DATABASE}" \
+        DB_USERNAME="${DB_USERNAME}" \
+        DB_PASSWORD="${DB_PASSWORD}" \
+        DEPLOY_ENV="${DEPLOY_ENV}" \
+        sh "${SCRIPT_DIR}/backup-db.sh" >&2; then
+        fail "não foi possível capturar a salvaguarda prévia; restauração abortada."
+    fi
+}
+
+capture_safeguard
+
 TMP_RESTORE="$(mktemp "${TMPDIR:-/tmp}/eventos-restore.XXXXXX.sql")"
 cleanup() {
     rm -f "${TMP_RESTORE}"
@@ -200,4 +230,5 @@ else
         || fail "mysql falhou durante o restore."
 fi
 
-printf '[restore-db] restore concluído. O arquivo de backup foi preservado.\n' >&2
+printf '[restore-db] restore do banco concluído. O arquivo de backup foi preservado.\n' >&2
+printf '[restore-db] OBRIGATÓRIO: antes de liberar o ambiente, reexecute o expurgo/anonimização pós-restore (privacy:purge-registrations, privacy:anonymize-academic e privacy:dsar) e comprove o resultado. Ver docs/deploy/README.md §10.8.\n' >&2

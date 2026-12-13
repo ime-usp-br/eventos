@@ -255,6 +255,83 @@ else
     fail "APP_KEY/DB_PASSWORD devem ser placeholders CHANGE_ME em ${ENV_EXAMPLE}"
 fi
 
+printf '\n== Propagação de variáveis (%s -> %s) ==\n' "${ENV_EXAMPLE}" "${COMPOSE_FILE}"
+# Variáveis locais do Makefile/host não precisam chegar ao contêiner.
+propagation_excluded="HEADERS_CHECK_URL HEADERS_CHECK_INSECURE HEADERS_CHECK_VIEWS_DIR COMPOSE_PROJECT_NAME"
+propagation_missing=0
+while IFS= read -r env_key; do
+    [ -n "${env_key}" ] || continue
+    case " ${propagation_excluded} " in
+        *" ${env_key} "*) continue ;;
+    esac
+    if grep -qF "\${${env_key}" "${COMPOSE_FILE}"; then
+        :
+    else
+        fail "variável ${env_key} declarada em ${ENV_EXAMPLE} não é propagada em ${COMPOSE_FILE}"
+        propagation_missing=$((propagation_missing + 1))
+    fi
+done <<EOF
+$(grep -E '^[A-Z0-9_]+=' "${ENV_EXAMPLE}" | sed -E 's/=.*$//')
+EOF
+if [ "${propagation_missing}" -eq 0 ]; then
+    pass "todas as variáveis de ${ENV_EXAMPLE} são propagadas ao Compose"
+fi
+
+printf '\n== Versão imutável e higiene operacional ==\n'
+if grep -qF '${APP_VERSION:-latest}' "${COMPOSE_FILE}"; then
+    fail "APP_VERSION não pode ter padrão mutável (latest) em ${COMPOSE_FILE}"
+else
+    pass "APP_VERSION não usa padrão mutável em ${COMPOSE_FILE}"
+fi
+check_text "${COMPOSE_FILE}" '${APP_VERSION:?' "APP_VERSION é obrigatória no Compose"
+check_text docker/entrypoint.sh 'guard_immutable_version' \
+    "entrypoint bloqueia versão mutável em produção"
+if grep -qE '^[[:space:]]*deploy:' "${COMPOSE_FILE}" \
+    && grep -qE '^[[:space:]]*limits:' "${COMPOSE_FILE}" \
+    && grep -qE '^[[:space:]]*memory:' "${COMPOSE_FILE}" \
+    && grep -qE '^[[:space:]]*cpus:' "${COMPOSE_FILE}" \
+    && grep -qE '^[[:space:]]*pids:' "${COMPOSE_FILE}"; then
+    pass "contêineres declaram limites de memória, CPU e processos"
+else
+    fail "contêineres devem declarar limites de memória, CPU e processos"
+fi
+if grep -qE '^[[:space:]]*logging:' "${COMPOSE_FILE}" && grep -qF 'max-size:' "${COMPOSE_FILE}"; then
+    pass "contêineres declaram rotação de logs"
+else
+    fail "contêineres devem declarar rotação de logs"
+fi
+healthcheck_count="$(grep -cE '^[[:space:]]*healthcheck:' "${COMPOSE_FILE}" || true)"
+[ -n "${healthcheck_count}" ] || healthcheck_count=0
+if [ "${healthcheck_count}" -ge 4 ]; then
+    pass "verificações de saúde por papel (${healthcheck_count} serviços)"
+else
+    fail "cada papel deve ter healthcheck (encontrados ${healthcheck_count})"
+fi
+
+printf '\n== Gate de restauração ==\n'
+check_text scripts/restore-db.sh 'checksum ausente' \
+    "restore-db recusa backup sem soma de verificação"
+check_text scripts/restore-db.sh 'sha256sum -c' \
+    "restore-db valida soma SHA-256"
+check_text scripts/restore-db.sh 'capture_safeguard' \
+    "restore-db captura salvaguarda prévia"
+check_text scripts/restore-db.sh 'salvaguarda prévia' \
+    "restore-db aborta sem salvaguarda prévia"
+check_text scripts/restore-db.sh 'BACKUP_RETENTION_DAYS=0' \
+    "restore-db neutraliza a retenção durante a salvaguarda"
+
+printf '\n== Política de backup manual e expurgo pós-restore ==\n'
+check_text docs/deploy/README.md 'RRS-005' \
+    "README registra o risco residual RRS-005"
+check_text docs/deploy/README.md 'sob demanda' \
+    "README declara a política manual sob demanda"
+check_text docs/deploy/README.md 'privacy:purge-registrations' \
+    "playbook de restore exige reexpurgo de inscrições"
+check_text docs/deploy/README.md 'privacy:anonymize-academic' \
+    "playbook de restore exige reanonimização acadêmica"
+check_text docs/deploy/README.md 'privacy:dsar' \
+    "playbook de restore exige atendimento a titulares (DSAR)"
+
 env_for_db_check="${ENV_EXAMPLE}"
 if [ -f .env ]; then
     env_for_db_check=".env"

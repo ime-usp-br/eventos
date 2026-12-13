@@ -80,6 +80,26 @@ guard_failed_job_monitoring() {
 
 guard_failed_job_monitoring
 
+# Em produção a imagem precisa de identificador imutável: "latest" (ou versão
+# vazia) impede rastrear o que está em execução e inviabiliza o rollback por
+# tag. Falha fechado antes de qualquer migration.
+guard_immutable_version() {
+    [ "${DEPLOY_ENV}" = "prod" ] || return 0
+
+    __version="${APP_VERSION:-}"
+
+    case "${__version}" in
+        "")
+            fail "APP_VERSION não definida em produção; use uma tag imutável (ex. v2026.11.29.1)."
+            ;;
+        latest|master|main|dev|edge)
+            fail "APP_VERSION=${__version} é mutável; em produção use uma tag imutável (ex. v2026.11.29.1)."
+            ;;
+    esac
+}
+
+guard_immutable_version
+
 # Retorna o arquivo mais recente de um diretório para o glob informado.
 latest_backup_file() {
     __dir="$1"

@@ -103,7 +103,24 @@ preserva uploads, mídia e logs de integração. Não há bind mount de código.
 nginx serve `/storage/` diretamente do volume; a aplicação também cria o link
 `public/storage` para o mesmo destino.
 
-### 3.1 Importação agendada de defesas (`ETP-019`)
+### 3.1 Versão imutável, limites, rotação e saúde por papel
+
+- **Versão imutável:** todas as imagens usam `APP_VERSION` sem padrão mutável.
+  O Compose recusa renderizar sem essa variável (`${APP_VERSION:?}`) e o
+  entrypoint falha fechado em produção quando o valor é vazio, `latest`,
+  `master`, `main`, `dev` ou `edge`. Use `vYYYY.MM.DD.N` e mantenha a imagem
+  N-1 retida para rollback (§12.2).
+- **Limites de recursos:** cada serviço declara `deploy.resources.limits` com
+  `cpus`, `memory` e `pids`, protegendo o host contra esgotamento de memória e
+  de processos.
+- **Rotação de logs:** todos os serviços usam o driver `json-file` com
+  `max-size: 10m` e `max-file: 3`, limitando o consumo de disco.
+- **Saúde por papel:** `web` valida `GET /` no Laravel; `app` valida a
+  prontidão do php-fpm na porta 9000; `worker` valida a conexão de fila via
+  `queue:monitor`; `scheduler` valida o carregamento das rotinas via
+  `schedule:list`. Ver §9.
+
+### 3.2 Importação agendada de defesas (`ETP-019`)
 
 O papel `scheduler` executa `php artisan schedule:work`, que lê o agendamento
 definido em `routes/console.php`. O agendamento chama o comando
@@ -214,13 +231,18 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `APP_URL` | sim | `https://dev.<dominio>` | `https://homolog.<dominio>` | `https://<dominio>` | não | URL pública. |
 | `ASSET_URL` | não | vazio | vazio | vazio | não | Só se assets forem servidos por outro host. |
 | `FORCE_HTTPS` | sim | `true` | `true` | `true` | não | NPM termina TLS. |
+| `TRUSTED_PROXIES` | não | vazio | IP/CIDR do NPM | IP/CIDR do NPM | não | Proxies confiáveis para `X-Forwarded-*`; vazio não confia em nenhum. Nunca use `*`. |
+| `TRUSTED_HOSTS` | não | vazio | domínios extras | domínios extras | não | Hosts adicionais aceitos; `APP_URL`, subdomínios e hosts internos já são aceitos. |
+| `REGISTRATION_RATE_LIMIT_PER_IP` | não | `20` | `20` | `20` | não | Submissões por minuto por origem. |
+| `REGISTRATION_RATE_LIMIT_PER_EMAIL` | não | `5` | `5` | `5` | não | Submissões por minuto por e-mail. |
 | `TZ` | sim | `America/Sao_Paulo` | `America/Sao_Paulo` | `America/Sao_Paulo` | não | Fuso do runtime. |
 | `WEB_PORT` | sim | `80` | `80` | `80` | não | Porta interna do nginx; o NPM aponta para ela. |
-| `APP_VERSION` | não | tag da imagem | tag da imagem | tag da imagem | não | Registre a tag implantada. |
+| `APP_VERSION` | sim | tag da imagem | tag imutável | tag imutável | não | Obrigatória e imutável em homolog/prod (`vYYYY.MM.DD.N`); `latest` é recusado em produção. |
 | `APP_STORAGE` | não | `/var/www/storage/app` | idem | idem | não | Caminho interno do storage. |
 | `LOG_CHANNEL` | sim | `stderr` | `stderr` | `stderr` | não | Logs em stdout/stderr. |
 | `LOG_LEVEL` | não | `debug` | `warning` | `warning` | não | Ajuste conforme operação. |
 | `LOG_ALERT_CHANNELS` | não | `stderr` | `stderr` | `stderr` | não | Canais do alerta da importação (lista por vírgula). Use `stderr,slack` com `LOG_SLACK_WEBHOOK_URL` para Slack. |
+| `LOG_SLACK_WEBHOOK_URL` | não | vazio | webhook | webhook | **sim** | Webhook do canal `slack` de `config/logging.php`. Não versione o valor. |
 | `DB_CONNECTION` | sim | `mysql` | `mysql` | `mysql` | não | `mysql`/`mariadb` ou `pgsql`. |
 | `DB_HOST` | sim | `db-dev.<dominio>` | `db-homolog.<dominio>` | `db.<dominio>` | não | **Domínio**, nunca `db`/serviço/localhost. |
 | `DB_PORT` | sim | `3306` | `3306` | `3306` | não | Porta do banco externo. |
@@ -228,6 +250,7 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `DB_USERNAME` | sim | usuário do projeto | usuário do projeto | usuário do projeto | não | Fornecido pela infra. |
 | `DB_PASSWORD` | sim | segredo | segredo | segredo | **sim** | Fornecido pela infra. |
 | `DATABASE_URL` | não | vazio | vazio | vazio | **sim** | Se usado, tem precedência sobre `DB_*`. |
+| `MYSQL_ATTR_SSL_CA` | não | vazio | caminho do CA | caminho do CA | não | Certificado CA da conexão TLS com o banco MySQL/MariaDB dentro do contêiner. |
 | `BROADCAST_DRIVER` | não | `log` | `log` | `log` | não | — |
 | `CACHE_DRIVER` | não | `file` | `file` | `file` | não | — |
 | `FILESYSTEM_DRIVER` | não | `local` | `local` | `local` | não | — |
@@ -235,6 +258,7 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `SESSION_DRIVER` | não | `file` | `file` | `file` | não | — |
 | `SESSION_LIFETIME` | não | `120` | `120` | `120` | não | Minutos. |
 | `SESSION_SECURE_COOKIE` | sim | `true` | `true` | `true` | não | TLS no NPM. |
+| `SESSION_ENCRYPT` | sim | `true` | `true` | `true` | não | Criptografa o payload de sessão (inclui old input da inscrição) em repouso. |
 | `REDIS_URL` | não | vazio | vazio | vazio | não | Só se adotar Redis. |
 | `MAIL_MAILER` | sim | `log`/`smtp` | `smtp` | `smtp` | não | Em dev, `log` evita envio real. |
 | `MAIL_HOST` | não | — | SMTP | SMTP | não | — |
@@ -274,6 +298,9 @@ O valor de deploy chega ao entrypoint como `DEPLOY_ENV`.
 | `PRIVACY_RETENTION_FAILED_JOBS_DAYS` | não | `30` | `30` | `30` | não | Expurgo de jobs falhos. |
 | `PRIVACY_DSAR_SLA_DAYS` | não | `15` | `15` | `15` | não | SLA do DSAR em dias. |
 | `PRIVACY_DSAR_EXTENSION_DAYS` | não | `15` | `15` | `15` | não | Prorrogação máxima justificada do DSAR. |
+| `PRIVACY_DSAR_EVIDENCE_RETENTION_DAYS` | não | `30` | `30` | `30` | não | Descarte de evidências de DSAR com dados pessoais. |
+| `PRIVACY_DSAR_ASSISTED_RESPONSIBLE` | não | nome | nome | nome | não | Responsável pelo canal assistido de DSAR. |
+| `PRIVACY_DSAR_ASSISTED_EMAIL` | não | `privacidade@ime.usp.br` | idem | idem | não | Contato do canal assistido. |
 | `RUN_MIGRATIONS` | sim | `true` | `true` | `true` | não | Só o papel `web` executa. |
 | `RUN_SEEDERS` | sim | `true` | `false` | `false` | não | Bloqueado em `prod` pelo entrypoint. |
 | `WARM_CACHE` | sim | `false` | `true` | `true` | não | Aquece eventos/views. |
@@ -576,8 +603,17 @@ Warm cache:
 
 ## 9. Healthcheck
 
-O serviço `web` tem healthcheck no endpoint real da aplicação (`/`), com
-`start_period` de 120s para acomodar migrations.
+Cada papel tem verificação de saúde própria, com `start_period` de 120s para
+acomodar migrations e inicialização:
+
+| Serviço | Verificação | O que comprova |
+|---|---|---|
+| `web` | `GET /` via `wget` | proxy e aplicação Laravel respondem `200` |
+| `app` | conexão FastCGI em `127.0.0.1:9000` | php-fpm aceita conexões |
+| `worker` | `php artisan queue:monitor default --max=100000` | conexão de fila responde e não há acúmulo acima do teto |
+| `scheduler` | `php artisan schedule:list` | as rotinas agendadas carregam sem erro |
+
+O serviço `web` usa o endpoint real da aplicação (`/`).
 
 Validação manual:
 
@@ -644,11 +680,22 @@ make restore-db FILE=backups/eventos-dev-eventos_dev-20260101-120000.sql.gz
 
 O script:
 
-- valida existência, extensão (`.sql`/`.sql.gz`) e checksum quando disponível;
+- exige o arquivo `.sha256` e recusa a restauração quando a soma de verificação
+  está ausente ou não confere (CTN-004/RGN-031);
+- captura uma **salvaguarda prévia** do estado atual do banco (dump com
+  `.sha256` em `BACKUP_DIR`) antes de sobrescrever; se a captura falhar, aborta;
+- neutraliza a retenção durante a salvaguarda (`BACKUP_RETENTION_DAYS=0`):
+  o filho `backup-db.sh` não aplica a varredura de retenção, preservando tanto
+  o arquivo em restauração quanto a nova salvaguarda. Isso permite restaurar
+  com segurança cópias mais antigas que `BACKUP_RETENTION_DAYS` — o caso normal
+  de rollback e do ensaio de expurgo pós-restore (§10.8) — sem que a retenção
+  apague o artefato antes de o restore consumi-lo;
 - avisa que a operação é destrutiva;
 - exige confirmação digitada (`RESTORE`);
 - em produção, exige também `--confirm-prod` e a frase `RESTORE-PROD`;
-- não apaga o backup após o restore.
+- não apaga o backup após o restore;
+- **não** libera o ambiente antes da reaplicação de expurgo/anonimização
+  descrita em §10.8.
 
 Exemplo em produção:
 
@@ -665,14 +712,14 @@ make restore-db \
   pessoais: prazos por entidade e DSAR estão em
   [`docs/governance/retencao-e-dsar.md`](../governance/retencao-e-dsar.md) e
   `config/privacy.php`. Cópias em backup expiram por
-  `BACKUP_RETENTION_DAYS`; restore exige reaplicar expurgo/anonimização antes
-  de liberar o ambiente.
+  `BACKUP_RETENTION_DAYS`. Qualquer restore exige reaplicar expurgo e
+  anonimização antes de liberar o ambiente (§10.8).
 - RPO/RTO propostos: RPO de até 24h e RTO de até 4h, **a confirmar com a
   infraestrutura**. O backup do projeto **complementa** o backup central da
-  infra; não o substitui.
+  infra; não o substitui. O regime é de cópia manual sob demanda (§10.7).
 - Teste de restore: trimestralmente, em ambiente de teste/homologação, com um
-  backup recente, seguido de smoke test e validação de contagens. Registre data,
-  arquivo, checksum e responsável.
+  backup recente, seguido de smoke test, expurgo pós-restore e validação de
+  contagens. Registre data, arquivo, checksum e responsável.
 
 ### 10.5 Backup de storage
 
@@ -732,6 +779,81 @@ Ensaio registrado (`CTN-004`):
 - Resultado: backup e restore com exit `0`; conteúdo restaurado idêntico à
   origem (`diff -r` exit `0`).
 - Responsável: implementador `ETP-014`.
+
+### 10.7 Política de backup manual sob demanda e risco residual
+
+As cópias de segurança deste projeto são **manuais e sob demanda**: são
+executadas antes de atualizações relevantes e em ensaios, sem agendamento
+automático e sem armazenamento externo ao servidor. Não há cron, timer nem job
+de backup nesta stack, e nenhum storage remoto é provisionado por ela.
+
+O risco residual `RRS-005` é formalmente aceito: dados produzidos fora das
+janelas de atualização ficam sujeitos a perda, e a falha integral do servidor
+pode indisponibilizar o sistema até a intervenção da infraestrutura. A
+mitigação remanescente é: backup obrigatório antes de atualizações, validação
+de soma de verificação e captura de estado prévio antes de qualquer restore,
+além da verificação periódica do backup central da infraestrutura. O backup
+deste projeto complementa — não substitui — o backup central.
+
+Declarar continuidade automatizada externa sem infraestrutura contratada e
+comprovada é vedado.
+
+### 10.8 Expurgo e anonimização obrigatórios pós-restore (INV-004)
+
+Restaurar um banco antigo pode reintroduzir dados pessoais que já haviam sido
+expurgados antes da cópia. Por isso, após **qualquer** restauração de banco e
+**antes de liberar o ambiente**, é obrigatório reexecutar as rotinas de
+retenção/DSAR cobrindo todo o período anterior à data do backup:
+
+1. Expurgo de inscrições e anexos vencidos:
+
+   ```bash
+   php artisan privacy:purge-registrations
+   ```
+
+2. Anonimização de dados acadêmicos e usuários fora do prazo de guarda:
+
+   ```bash
+   php artisan privacy:anonymize-academic
+   ```
+
+3. Reaplicação dos atendimentos a titulares (DSAR) concluídos após a data da
+   cópia, com a trilha de auditoria como referência:
+
+   ```bash
+   php artisan privacy:dsar --type=deletion --subject=<identificador> --subject-type=auto
+   php artisan privacy:dsar --type=anonymization --subject=<identificador> --subject-type=auto
+   ```
+
+4. Confirmar que os registros expurgados não retornaram (consultas de contagem
+   ou `--dry-run` das rotinas) e registrar arquivo, checksum, comandos, horários
+   e responsável.
+
+O restore **não é considerado concluído** enquanto os passos acima não forem
+reexecutados e comprovados. O ensaio de restauração sobre uma cópia que contém
+dado pessoal já expurgado deve comprovar que, após as rotinas, o dado não
+permanece presente.
+
+Ensaio registrado (`INV-004`, expurgo pós-restore):
+
+- Data: `2026-12-13`, MySQL 8.0 efêmero isolado e imagem PHP 8.5 da suíte de
+  testes.
+- Inscrição com PII (`pii-rehearsal@example.test`) vinculada a evento com data
+  final há 500 dias.
+- Backup pré-expurgo: `eventos-homolog-eventos_rehearsal-20261213-091150.sql.gz`
+  (5860 bytes; SHA-256
+  `89d891c975e0f33cff50e0ce95ac6140fe41b332f34809163d30c1f08da57d71`).
+- `php artisan privacy:purge-registrations` → 1 inscrição expurgada; consulta
+  por e-mail → `0`.
+- `scripts/restore-db.sh` do backup acima → checksum OK, salvaguarda prévia
+  `eventos-homolog-eventos_rehearsal-20261213-091208.sql.gz` (5924 bytes;
+  SHA-256
+  `de82507c1a68e3dab7b02285b6621f9c964ae8fc9bae6f33e6033edc1d9340d8`),
+  restore com exit `0`; consulta por e-mail → `1` (PII reintroduzida).
+- `php artisan privacy:purge-registrations` novamente → 1 inscrição expurgada;
+  consulta por e-mail → `0`.
+- Resultado: comprova que a cópia antiga reintroduz a PII e que a reaplicação
+  obrigatória pós-restore a remove antes de liberar o ambiente.
 
 ---
 
@@ -908,8 +1030,9 @@ Rollback por tag:
 3. Confirmar healthcheck, login, inscrição e API na N-1.
 4. Se a N-1 não operar por incompatibilidade de schema, restaurar banco e
    storage a partir dos backups de §12.3 (`scripts/restore-db.sh` exige
-   confirmação e `--confirm-prod`); o rollback por imagem é sempre a primeira
-   opção.
+   checksum válido, salvaguarda prévia e `--confirm-prod` em produção; depois
+   do restore, executar §10.8 antes de liberar o ambiente); o rollback por
+   imagem é sempre a primeira opção.
 5. Registrar tag de origem, tag de retorno, horários, arquivos/checksums e causa
    do aborto.
 
@@ -1083,6 +1206,13 @@ dentro da rede do Compose. Para validar o NPM, informe a URL pública:
 
 - o contrato da stack em `docker-compose.yml` e a presença dos artefatos
   canônicos;
+- a propagação integral das variáveis de `.env.example` ao Compose, a
+  obrigatoriedade de `APP_VERSION` imutável, os limites de recursos, a rotação
+  de logs e as verificações de saúde por papel;
+- o gate de restauração: recusa de backup sem checksum e captura de
+  salvaguarda prévia em `scripts/restore-db.sh`;
+- a política manual de backup sob demanda (`RRS-005`) e a exigência de
+  reexpurgo/anonimização/DSAR pós-restore no playbook (§10.8);
 - a ausência de segredos óbvios versionados;
 - o registro de uso interno, o `NOTICE` e a coerência da declaração MIT;
 - a matriz de dependências e o baseline de `--ignore-platform-reqs`;
