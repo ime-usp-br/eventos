@@ -2,17 +2,27 @@
 
 namespace Tests\Feature\Ui;
 
-use Database\Factories\CommitteeFactory;
-use Database\Factories\DefenseFactory;
+use App\Models\Event;
+use App\Models\EventModerationLog;
 use Database\Factories\EventFactory;
-use Database\Factories\ThesisFactory;
+use Database\Factories\LanguageFactory;
+use Database\Factories\ModalityFactory;
 use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
+/**
+ * Garantias comportamentais de envio: reenvio duplicado do mesmo formulário
+ * não pode duplicar o efeito no servidor, e ações destrutivas de moderação só
+ * podem ser disparadas pelo método HTTP previsto na rota.
+ *
+ * A trava de duplo envio no navegador e a confirmação destrutiva acessível são
+ * verificadas de ponta a ponta em `e2e/tests/test_20_flows_and_a11y.py`.
+ */
 class SubmitGuardTest extends TestCase
 {
     use RefreshDatabase;
@@ -22,162 +32,93 @@ class SubmitGuardTest extends TestCase
         parent::setUp();
 
         Permission::findOrCreate('admin', 'web');
+        Role::findOrCreate('Administrador', 'web');
+        Role::findOrCreate('Moderador', 'web');
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
-    private function administrator()
+    private function moderator()
     {
         $user = UserFactory::new()->create();
-        $user->givePermissionTo('admin');
-
-        Role::findOrCreate('Administrador', 'web');
-        $user->assignRole('Administrador');
-
+        $user->assignRole('Moderador');
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         return $user;
     }
 
-    private function defenseWithCommittee()
+    private function eventPayload(): array
     {
-        $defense = DefenseFactory::new()->create([
-            'data' => now()->addDays(5)->format('d/m/Y'),
-            'horario' => '14:00',
-        ]);
+        $idioma = LanguageFactory::new()->create();
+        $modalidade = ModalityFactory::new()->create();
 
-        CommitteeFactory::new()->create(['defesaID' => $defense->id]);
-        ThesisFactory::new()->create([
-            'defesaID' => $defense->id,
-            'alunoID' => $defense->alunoID,
-        ]);
-
-        return $defense;
+        return [
+            'titulo' => 'Evento de Envio Duplicado',
+            'dataInicial' => now()->addDays(10)->format('d/m/Y'),
+            'horarioInicial' => '10:00',
+            'local' => 'Auditório de Teste',
+            'gratuito' => 1,
+            'emiteCertificado' => 0,
+            'exigeInscricao' => 0,
+            'nomeOrganizador' => 'Organizador de Teste',
+            'idiomaID' => $idioma->id,
+            'modalidadeID' => $modalidade->id,
+            'tipo' => 'Colóquio',
+            'descricao' => 'Descrição do evento de envio duplicado.',
+            'idempotency_token' => 'submit-guard-token',
+        ];
     }
 
-    private const SUBMIT_BUTTON_MARKER = 'type="submit" class="btn btn-outline-dark" data-submit-guard';
-
-    public function test_event_and_defense_forms_mark_submit_guard()
+    public function test_duplicate_event_submission_with_the_same_token_creates_a_single_event()
     {
+        Mail::fake();
+
         $user = UserFactory::new()->create();
-        $event = EventFactory::new()->create(['cadastradorID' => $user->id]);
+        $payload = $this->eventPayload();
 
         $this->actingAs($user)
-            ->get(route('events.create'))
-            ->assertOk()
-            ->assertSee(self::SUBMIT_BUTTON_MARKER, false);
+            ->post(route('events.store'), $payload)
+            ->assertRedirect('/events');
+
+        $retry = $payload;
+        $retry['nomeOrganizador'] = 'Organizador do Reenvio';
 
         $this->actingAs($user)
-            ->get(route('events.edit', $event))
-            ->assertOk()
-            ->assertSee(self::SUBMIT_BUTTON_MARKER, false);
+            ->post(route('events.store'), $retry)
+            ->assertRedirect('/events');
 
-        $admin = $this->administrator();
-        $defense = $this->defenseWithCommittee();
-
-        $this->actingAs($admin)
-            ->get(route('defenses.edit', $defense))
-            ->assertOk()
-            ->assertSee(self::SUBMIT_BUTTON_MARKER, false);
+        $this->assertSame(
+            1,
+            Event::where('titulo', $payload['titulo'])->count(),
+            'O reenvio do mesmo formulário não pode criar um segundo evento.'
+        );
     }
 
-    public function test_user_forms_mark_submit_guard()
+    public function test_moderation_only_changes_state_when_the_route_method_is_used()
     {
-        $admin = $this->administrator();
-        $target = UserFactory::new()->create();
+        Mail::fake();
 
-        $this->actingAs($admin)
-            ->get(route('users.edit', $target))
-            ->assertOk()
-            ->assertSee(self::SUBMIT_BUTTON_MARKER, false);
+        $moderator = $this->moderator();
+        $event = EventFactory::new()->create(['aprovado' => true]);
 
-        $this->actingAs($admin)
-            ->get(route('users.loginas'))
-            ->assertOk()
-            ->assertSee('type="submit" data-submit-guard>Logar', false);
-    }
+        $this->actingAs($moderator)
+            ->get(route('events.invalidate', $event))
+            ->assertStatus(405);
 
-    public function test_layout_defines_global_submit_in_flight_guard()
-    {
-        $user = UserFactory::new()->create();
+        $this->actingAs($moderator)
+            ->post(route('events.invalidate', $event))
+            ->assertStatus(405);
 
-        $this->actingAs($user)
-            ->get('/')
-            ->assertOk()
-            ->assertSee('data-submitting', false)
-            ->assertSee('aria-disabled', false)
-            ->assertSee("addEventListener('submit'", false)
-            ->assertSee('event.defaultPrevented', false);
-    }
+        $this->assertTrue(
+            (bool) $event->fresh()->aprovado,
+            'Requisições fora do método PUT não podem invalidar o evento.'
+        );
+        $this->assertSame(0, EventModerationLog::where('eventoID', $event->id)->count());
 
-    public function test_destructive_event_actions_use_accessible_confirmation_with_effects()
-    {
-        $admin = $this->administrator();
+        $this->actingAs($moderator)
+            ->put(route('events.invalidate', $event), ['justificativa' => 'Duplo envio controlado'])
+            ->assertRedirect();
 
-        EventFactory::new()->create([
-            'aprovado' => true,
-            'titulo' => 'Evento Aprovado',
-        ]);
-        EventFactory::new()->create([
-            'aprovado' => false,
-            'titulo' => 'Evento a Excluir',
-        ]);
-
-        $this->actingAs($admin)
-            ->get(route('events.index'))
-            ->assertOk()
-            ->assertSee('data-destructive-confirm', false)
-            ->assertSee('data-destructive-form="events-invalidate-form-', false)
-            ->assertSee('data-destructive-form="events-destroy-form-', false)
-            ->assertSee('data-submit-guard aria-label="Confirmar validação e enviar e-mail', false)
-            ->assertSee('data-submit-guard aria-label="Confirmar validação sem enviar e-mail', false)
-            ->assertSee('role="dialog"', false)
-            ->assertSee('aria-modal="true"', false)
-            ->assertSee('aria-describedby="destructiveConfirmationDescription"', false)
-            ->assertSee('desaprova o evento', false)
-            ->assertSee('agenda Google', false)
-            ->assertSee('descontinuada', false)
-            ->assertSee('anexos do evento são', false)
-            ->assertSee('preservados', false)
-            ->assertSee('exclui o evento', false)
-            ->assertSee('remove todos os anexos', false)
-            ->assertDontSee("onclick=\"return confirm", false);
-    }
-
-    public function test_event_show_uses_accessible_destructive_confirmation_and_native_validation_trigger()
-    {
-        $admin = $this->administrator();
-
-        $approved = EventFactory::new()->create([
-            'aprovado' => true,
-            'titulo' => 'Evento Aprovado Show',
-        ]);
-        $pending = EventFactory::new()->create([
-            'aprovado' => false,
-            'titulo' => 'Evento Pendente Show',
-        ]);
-
-        $this->actingAs($admin)
-            ->get(route('events.show', $approved))
-            ->assertOk()
-            ->assertSee('data-destructive-confirm="invalidate"', false)
-            ->assertSee('data-destructive-form="events-invalidate-form-'.$approved->id.'"', false)
-            ->assertSee('data-destructive-confirm="destroy"', false)
-            ->assertSee('data-destructive-form="events-destroy-form-'.$approved->id.'"', false)
-            ->assertSee('role="dialog"', false)
-            ->assertSee('aria-modal="true"', false)
-            ->assertSee('aria-describedby="destructiveConfirmationDescription"', false)
-            ->assertSee('desaprova o evento', false)
-            ->assertSee('exclui o evento', false)
-            ->assertSee('remove todos os anexos', false)
-            ->assertDontSee("onclick=\"return confirm", false)
-            ->assertDontSee('<label for="url">', false);
-
-        $this->actingAs($admin)
-            ->get(route('events.show', $pending))
-            ->assertOk()
-            ->assertSee('data-toggle="modal"', false)
-            ->assertSee('data-target="#emailSendingConfirmationModal'.$pending->id.'"', false)
-            ->assertSee('aria-label="Validar evento Evento Pendente Show"', false)
-            ->assertDontSee('<a class="btn btn-outline-success btn-sm"', false);
+        $this->assertFalse((bool) $event->fresh()->aprovado);
+        $this->assertSame(1, EventModerationLog::where('eventoID', $event->id)->count());
     }
 }

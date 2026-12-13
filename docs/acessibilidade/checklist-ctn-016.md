@@ -1,10 +1,12 @@
 # Checklist CTN-016 — Acessibilidade dos fluxos críticos
 
-- **Ciclo:** 01
-- **Etapa:** ETP-027 (layout, navegação, logout e TV) e ETP-028 (formulários,
-  tabelas e ações destrutivas)
+- **Ciclo:** 01 e 02
+- **Etapa:** ETP-027 (layout, navegação, logout e TV), ETP-028 (formulários,
+  tabelas e ações destrutivas) e ETP-023 (saneamento de testes tautológicos,
+  comportamento real e E2E)
 - **Normas:** `CTN-016`, `DTC-010`, `RGN-016`, `RRS-004`
 - **Data de registro:** 2026-11-30
+- **Última atualização:** 2026-12-13 (ETP-023)
 - **Escopo automatizado desta etapa:** layout autenticado, logout da aplicação,
   tela pública da TV (`/tv/defesas`), formulários de inscrição/evento/defesa/
   usuário, tabela de usuários e ações de editar/excluir.
@@ -31,7 +33,7 @@ Fonte: `docs/auditoria/consolidado/execucao/ETP-027-volta-3-testes.log`.
 | TV tem controle de pausa rotulado | `assertSee('id="tv-carousel-toggle"')`, `assertSee('aria-label="Pausar apresentação automática"')` | PASS |
 | TV respeita `prefers-reduced-motion` | `assertSee('prefers-reduced-motion')` | PASS |
 | TV sincroniza estado de pausa (`dataset.paused`) | `assertSee("toggle.dataset.paused = paused ? 'true' : 'false';")` | PASS |
-| Suíte completa | `make test` → exit 0; Tests: 98, Assertions: 992 | PASS |
+| Regressão do fluxo de layout | `LayoutA11yTest` → 3 casos verdes | PASS |
 
 Arquivo de teste: `tests/Feature/Accessibility/LayoutA11yTest.php` (3 casos).
 
@@ -50,30 +52,32 @@ Fonte: `docs/auditoria/consolidado/execucao/ETP-028-volta-1-testes.log`.
 | Tabela de usuários com `caption`/`scope` e ação rotulada | `FormA11yTest::test_users_table_is_keyboard_operable_with_accessible_edit_action` | PASS |
 | Ações de editar/excluir com nome acessível | `FormA11yTest::test_event_and_defense_actions_have_accessible_names` | PASS |
 | Card de defesa operável por teclado | botão com `aria-expanded`/`aria-controls` no cabeçalho | PASS |
-| Suíte completa | `make test` → exit 0; Tests: 104, Assertions: 1071 | PASS |
+| Regressão do fluxo de formulários | `FormA11yTest` → 6 casos verdes | PASS |
 
 Arquivo de teste: `tests/Feature/Accessibility/FormA11yTest.php` (6 casos).
 
-### 1.3 ETP-030 — trava de duplo envio e confirmação destrutiva
+### 1.3 ETP-023 — saneamento de testes, comportamento real e E2E
 
-Fonte: `docs/auditoria/consolidado/execucao/ETP-030-volta-2-testes.log`.
+Fonte: `docs/auditoria/consolidado/execucao/ETP-023-volta-1-testes.log`.
 
-As asserções da volta 2 são ancoradas no **botão real** (não no seletor do
-script global do layout), de modo que remover o atributo de qualquer botão
-alvo deixa o teste vermelho (`FIS-001`).
+As asserções de marcação estática que a ETP-030 mantinha em `SubmitGuardTest`
+foram removidas. O bloqueio de duplo envio, a confirmação destrutiva da
+moderação e a acessibilidade passaram a ser exercitados por comportamento real
+no navegador (`e2e/tests/test_20_flows_and_a11y.py`) e por garantias de servidor
+(`tests/Feature/Ui/SubmitGuardTest.php`).
 
 | Item | Verificação | Resultado |
 | --- | --- | --- |
-| Formulários de evento/defesa/usuário com marcador de trava no botão | `SubmitGuardTest::test_event_and_defense_forms_mark_submit_guard`, `test_user_forms_mark_submit_guard` (`assertSee('type="submit" class="btn btn-outline-dark" data-submit-guard')`) | PASS |
-| "Logar como" com marcador de trava no botão | `SubmitGuardTest::test_user_forms_mark_submit_guard` (`assertSee('type="submit" data-submit-guard>Logar')`) | PASS |
-| Gatilhos destrutivos com marcador e formulário alvo específicos | `data-destructive-form="events-invalidate-form-"` e `data-destructive-form="events-destroy-form-"` | PASS |
-| Botões Sim/Não do e-mail de validação com marcador no botão | `data-submit-guard aria-label="Confirmar validação e enviar e-mail` e `... sem enviar e-mail` | PASS |
-| Script global de `submit` no layout (estado in-flight) | `SubmitGuardTest::test_layout_defines_global_submit_in_flight_guard` (`assertSee('data-submitting')`, `aria-disabled`) | PASS |
-| Validação client-side não é congelada pela trava (`FIS-002`) | listener global ignora `event.defaultPrevented` antes de marcar `data-submitting`/desabilitar botões; `assertSee('event.defaultPrevented')` | PASS |
-| Confirmação destrutiva acessível com efeitos | `SubmitGuardTest::test_destructive_event_actions_use_accessible_confirmation_with_effects` (`role="dialog"`, `aria-modal="true"`, `aria-describedby`) | PASS |
-| Texto informa desaprovação, agenda Google descontinuada e anexos | asserções de "desaprova o evento", "agenda Google", "descontinuada", "preservados" e "remove todos os anexos" | PASS |
-| Sem `confirm()` nativo na listagem de eventos | `assertDontSee('onclick="return confirm')` | PASS |
-| Suíte completa | `make test` → exit 0 | PASS |
+| Normalização de data/hora do modelo de defesa | `ExampleTest::test_defense_*` (formato de banco, `DateTimeInterface` e nulos) | PASS |
+| Deduplicação da página inicial | `tests/Feature/ExampleTest.php` deixou de repetir `GET /` → 200 e passou a cobrir a exclusão de evento pendente da agenda pública; `SmokeTest`/`HomePageTest` seguem cobrindo o caminho feliz | PASS |
+| Reenvio duplicado de evento não cria segundo registro | `SubmitGuardTest::test_duplicate_event_submission_with_the_same_token_creates_a_single_event` | PASS |
+| Moderação só altera estado pelo método da rota | `SubmitGuardTest::test_moderation_only_changes_state_when_the_route_method_is_used` (GET/POST → 405, PUT → transição) | PASS |
+| Segundo envio no navegador é bloqueado pela trava global | `test_duplo_envio_no_navegador_e_bloqueado_pelo_guard_global` (`data-submitting`, botão `disabled`/`aria-disabled` e `defaultPrevented`) | PASS |
+| Inscrição entrega e-mail de confirmação ao Mailpit | `test_inscricao_entrega_email_de_confirmacao_no_mailpit` | PASS |
+| Moderação invalida e revalida evento pelo navegador | `test_moderacao_invalida_e_revalida_evento_pelo_navegador` | PASS |
+| Acessibilidade estrutural automatizada | `test_paginas_prioritarias_nao_tem_violacoes_criticas_de_acessibilidade` (lang, `main` único, `alt`, rótulos e nomes acessíveis) | PASS |
+| Suíte PHPUnit atual | `make test` → exit 0; Tests: 258, Assertions: 2188 | PASS |
+| Suíte E2E atual | `make test-e2e` → exit 0; 10 passed | PASS |
 
 ## 2. Checklist manual por teclado (roteiro)
 

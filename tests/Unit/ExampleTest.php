@@ -3,17 +3,39 @@
 namespace Tests\Unit;
 
 use App\Models\Defense;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    public function test_defense_attributes_are_normalized_from_brazilian_format()
+    public function test_defense_date_normalizes_database_format_to_brazilian_display()
     {
         $defense = new Defense();
 
-        $defense->data = '05/03/2026';
-        $defense->horario = '14:30';
+        $defense->data = '2026-03-05';
 
+        $this->assertSame('2026-03-05', $defense->getAttributes()['data']);
+        $this->assertSame('05/03/2026', $defense->data);
+    }
+
+    public function test_defense_time_drops_seconds_from_the_stored_value()
+    {
+        $defense = new Defense();
+
+        $defense->horario = '14:30:45';
+
+        $this->assertSame('14:30:45', $defense->getAttributes()['horario']);
+        $this->assertSame('14:30', $defense->horario);
+    }
+
+    public function test_defense_accepts_datetime_instances_for_date_and_time()
+    {
+        $defense = new Defense();
+
+        $defense->data = new \DateTimeImmutable('2026-03-05 14:30:00');
+        $defense->horario = new \DateTimeImmutable('2026-03-05 14:30:00');
+
+        $this->assertSame('2026-03-05', $defense->getAttributes()['data']);
+        $this->assertSame('14:30:00', $defense->getAttributes()['horario']);
         $this->assertSame('05/03/2026', $defense->data);
         $this->assertSame('14:30', $defense->horario);
     }
