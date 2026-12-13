@@ -110,7 +110,7 @@
             </div>
         @endif
 
-        <div class="flash-message">
+        <div class="flash-message" role="status" aria-live="polite" aria-atomic="true">
             @foreach (['danger', 'warning', 'success', 'info'] as $msg)
                 @if(Session::has('alert-' . $msg))
                     <p class="alert alert-{{ $msg }}">{{ Session::get('alert-' . $msg) }}</p>

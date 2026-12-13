@@ -3,6 +3,7 @@
 namespace Tests\Feature\Accessibility;
 
 use Database\Factories\CommitteeFactory;
+use Database\Factories\CommitteeMemberFactory;
 use Database\Factories\DefenseFactory;
 use Database\Factories\EventFactory;
 use Database\Factories\ThesisFactory;
@@ -228,5 +229,145 @@ class FormA11yTest extends TestCase
             ->assertSee('aria-label="Expandir detalhes da defesa de ', false)
             ->assertSee('aria-label="Editar defesa de ', false)
             ->assertSee('aria-label="Excluir defesa de ', false);
+    }
+
+    public function test_event_show_validation_trigger_is_keyboard_operable_button_without_nonexistent_url()
+    {
+        $admin = $this->administrator();
+        $event = EventFactory::new()->create([
+            'aprovado' => false,
+            'titulo' => 'Evento Pendente A11y',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('events.show', $event))
+            ->assertOk()
+            ->assertSee('data-toggle="modal"', false)
+            ->assertSee('data-target="#emailSendingConfirmationModal'.$event->id.'"', false)
+            ->assertSee('aria-label="Validar evento Evento Pendente A11y"', false)
+            ->assertDontSee('<a class="btn btn-outline-success btn-sm"', false)
+            ->assertDontSee('<label for="url">', false);
+    }
+
+    public function test_quick_create_modals_have_dialog_semantics_and_associated_labels()
+    {
+        $user = UserFactory::new()->create();
+
+        $this->actingAs($user)
+            ->get(route('events.create'))
+            ->assertOk()
+            ->assertSee('role="dialog"', false)
+            ->assertSee('aria-modal="true"', false)
+            ->assertSee('id="kindCreateModal"', false)
+            ->assertSee('aria-labelledby="kindCreateModalTitle"', false)
+            ->assertSee('id="kindCreateModalTitle"', false)
+            ->assertSee('for="kindName"', false)
+            ->assertSee('id="kindName"', false)
+            ->assertSee('id="locationCreateModal"', false)
+            ->assertSee('aria-labelledby="locationCreateModalTitle"', false)
+            ->assertSee('id="locationCreateModalTitle"', false)
+            ->assertSee('for="locationName"', false)
+            ->assertSee('id="locationName"', false);
+
+        $admin = $this->administrator();
+        $defense = DefenseFactory::new()->create([
+            'data' => now()->addDays(5)->format('d/m/Y'),
+            'horario' => '14:00',
+        ]);
+        CommitteeFactory::new()->create(['defesaID' => $defense->id]);
+        ThesisFactory::new()->create([
+            'defesaID' => $defense->id,
+            'alunoID' => $defense->alunoID,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('defenses.edit', $defense))
+            ->assertOk()
+            ->assertSee('role="dialog"', false)
+            ->assertSee('aria-modal="true"', false)
+            ->assertSee('id="locationCreateModal"', false)
+            ->assertSee('aria-labelledby="locationCreateModalTitle"', false)
+            ->assertSee('id="locationCreateModalTitle"', false)
+            ->assertSee('for="locationName"', false)
+            ->assertSee('id="locationName"', false);
+    }
+
+    public function test_defense_edit_renders_unique_identifiers_per_committee_member()
+    {
+        $admin = $this->administrator();
+        $defense = DefenseFactory::new()->create([
+            'data' => now()->addDays(5)->format('d/m/Y'),
+            'horario' => '14:00',
+        ]);
+        $committee = CommitteeFactory::new()->create(['defesaID' => $defense->id]);
+        ThesisFactory::new()->create([
+            'defesaID' => $defense->id,
+            'alunoID' => $defense->alunoID,
+        ]);
+
+        $presidente = CommitteeMemberFactory::new()->create([
+            'bancaID' => $committee->id,
+            'vinculo' => 'Presidente',
+        ]);
+        $titularComInstituicao = CommitteeMemberFactory::new()->create([
+            'bancaID' => $committee->id,
+            'vinculo' => 'Titular',
+        ]);
+        $titularSemInstituicao = CommitteeMemberFactory::new()->create([
+            'bancaID' => $committee->id,
+            'vinculo' => 'Titular',
+            'instituicaoID' => null,
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get(route('defenses.edit', $defense))
+            ->assertOk()
+            ->assertSee('id="membro-'.$presidente->id.'"', false)
+            ->assertSee('id="label-institution-'.$titularComInstituicao->id.'"', false)
+            ->assertSee('id="btn-remove-institution-'.$titularComInstituicao->id.'"', false)
+            ->assertSee('id="btn-addInstitution-'.$titularSemInstituicao->id.'"', false);
+
+        $html = $response->getContent();
+        preg_match('/<form[^>]*action="[^"]*\/defenses\/[^"]*"[^>]*>(.*?)<\/form>/s', $html, $matches);
+        $form = $matches[1] ?? null;
+
+        $this->assertNotEmpty($form, 'Formulário de edição de defesa não encontrado no HTML renderizado.');
+        $this->assertSame([], $this->duplicateIds($form), 'A edição de defesas não deve conter identificadores duplicados.');
+        $this->assertSame([], $this->duplicateIds($html), 'A página de edição de defesas não deve conter identificadores duplicados.');
+
+        $this->assertDoesNotMatchRegularExpression(
+            '/id="btn-addInstitution(?!-[\w]+)"/',
+            $form,
+            'O formulário de edição de defesas não deve conter o identificador literal btn-addInstitution sem sufixo de membro.'
+        );
+        $this->assertStringNotContainsString('id="btn-addInstitution"', $form);
+        $this->assertStringContainsString('aria-label="Adicionar instituição do membro"', $form);
+        $this->assertStringContainsString('aria-label="Remover instituição do membro"', $form);
+        $this->assertStringContainsString('aria-hidden="true"', $form);
+    }
+
+    public function test_success_flash_message_is_announced_in_status_live_region()
+    {
+        $user = UserFactory::new()->create();
+
+        $this->actingAs($user)
+            ->withSession(['alert-success' => 'Operação concluída com sucesso.'])
+            ->get('/')
+            ->assertOk()
+            ->assertSee('role="status"', false)
+            ->assertSee('aria-live="polite"', false)
+            ->assertSee('aria-atomic="true"', false)
+            ->assertSee('Operação concluída com sucesso.', false);
+    }
+
+    private function duplicateIds(string $html): array
+    {
+        preg_match_all('/\sid="([^"]+)"/', $html, $matches);
+
+        $counts = array_count_values($matches[1]);
+
+        return array_keys(array_filter($counts, function ($count) {
+            return $count > 1;
+        }));
     }
 }

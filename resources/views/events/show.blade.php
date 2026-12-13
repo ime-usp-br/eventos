@@ -18,17 +18,24 @@
                                 @include('events.modals.emailSendingConfirmation', ['eventoID'=>$evento->id])
                                 <div class="col-sm-auto pl-2">
                                     @if(!$evento->aprovado)
-                                        <a class="btn btn-outline-success btn-sm"
+                                        <button type="button" class="btn btn-outline-success btn-sm"
                                             data-toggle="modal"
                                             data-target="{{ '#emailSendingConfirmationModal' . $evento->id  }}"
+                                            aria-label="Validar evento {{ $evento->titulo }}"
                                         >
                                                 Validar Evento
-                                        </a>
+                                        </button>
                                     @else
-                                        <form method="POST"  action="{{ route('events.invalidate',$evento) }}" style="display: inline;">
+                                        <form method="POST"  action="{{ route('events.invalidate',$evento) }}" style="display: inline;"
+                                            id="{{ 'events-invalidate-form-'.$evento->id }}">
                                             @csrf
                                             @method('put')
-                                            <button class="btn btn-outline-danger btn-sm" type="submit">
+                                            <button class="btn btn-outline-danger btn-sm" type="button"
+                                                data-destructive-confirm="invalidate"
+                                                data-destructive-kind="invalidate"
+                                                data-destructive-form="{{ 'events-invalidate-form-'.$evento->id }}"
+                                                data-submit-guard
+                                                aria-label="Invalidar evento {{ $evento->titulo }}">
                                                 Invalidar Evento
                                             </button>
                                         </form>
@@ -41,16 +48,22 @@
                                 <a class="text-dark text-decoration-none"
                                     data-toggle="tooltip" data-placement="top"
                                     title="Editar"
+                                    aria-label="Editar evento {{ $evento->titulo }}"
                                     href="{{ route('events.edit', $evento) }}"
                                 >
-                                    <i class="fas fa-edit"></i>
+                                    <i class="fas fa-edit" aria-hidden="true"></i>
                                 </a>
-                                <form method="post"  action="{{ route('events.destroy',$evento) }}" style="display: inline;">
+                                <form method="post"  action="{{ route('events.destroy',$evento) }}" style="display: inline;"
+                                    id="{{ 'events-destroy-form-'.$evento->id }}">
                                     @method('delete')
                                     @csrf
-                                    <button class="btn p-0"
-                                        onclick="return confirm('Você tem certeza que deseja excluir esse evento?')" >
-                                        <i class="fas fa-trash-alt"></i>
+                                    <button class="btn p-0" type="button"
+                                        data-destructive-confirm="destroy"
+                                        data-destructive-kind="destroy"
+                                        data-destructive-form="{{ 'events-destroy-form-'.$evento->id }}"
+                                        data-submit-guard
+                                        aria-label="Excluir evento {{ $evento->titulo }}">
+                                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </button>
                                 </form>
                             </div>
@@ -81,9 +94,6 @@
                     <div class="row custom-form-group">
                         <div class="col-lg lg-pb-3">
                             <label for="local">Local:</label> {{$evento->local->nome}}
-                        </div>
-                        <div class="col-lg">
-                            <label for="url">URL:</label> {{$evento->url}}
                         </div>
                     </div>
 
@@ -139,6 +149,38 @@
                             </div>
                         @endforeach
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="destructiveConfirmationModal" tabindex="-1" role="dialog"
+        aria-modal="true"
+        aria-labelledby="destructiveConfirmationTitle"
+        aria-describedby="destructiveConfirmationDescription"
+        aria-hidden="true">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h4 class="modal-title" id="destructiveConfirmationTitle">Confirmar ação destrutiva</h4>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Fechar confirmação">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body" id="destructiveConfirmationDescription">
+                    <p id="destructiveConfirmationInvalidate">
+                        Esta ação desaprova o evento e retira a aprovação registrada. A integração com a
+                        agenda Google está descontinuada e não será alterada. Os anexos do evento são
+                        preservados.
+                    </p>
+                    <p id="destructiveConfirmationDestroy" hidden>
+                        Esta ação exclui o evento e remove todos os anexos associados do armazenamento.
+                        A integração com a agenda Google está descontinuada e não será acionada.
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-dark" data-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-outline-danger" id="destructiveConfirmationConfirm">Confirmar</button>
                 </div>
             </div>
         </div>

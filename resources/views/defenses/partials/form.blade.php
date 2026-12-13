@@ -148,16 +148,16 @@
                                 @if($membro->instituicao)
                                     <input id="{{ 'instituicoes['.$membro->id.'][nome]' }}" name="{{ 'instituicoes['.$membro->id.'][nome]' }}" type="hidden" value="{{ $membro->instituicao->nome }}">
                                     <input id="{{ 'instituicoes['.$membro->id.'][sigla]' }}" name="{{ 'instituicoes['.$membro->id.'][sigla]' }}" type="hidden" value="{{ $membro->instituicao->sigla }}">
-                                    <label id="label-institution-'+member_id+'" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
+                                    <label id="{{ 'label-institution-'.$membro->id }}" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none"
-                                        id="btn-remove-institution-'+member_id+'" style="position:relative;top:-3px;"
+                                        id="{{ 'btn-remove-institution-'.$membro->id }}" style="position:relative;top:-3px;"
                                         href="#" role="button" aria-label="Remover instituição do membro"
                                         onclick="{{ 'removeInstitution(\''.$membro->id.'\'); return false;' }}"
                                     >
                                         <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </a>
                                 @else
-                                    <a class="btn btn-link btn-sm text-dark text-decoration-none" id="btn-addInstitution" 
+                                    <a class="btn btn-link btn-sm text-dark text-decoration-none" id="{{ 'btn-addInstitution-'.$membro->id }}" 
                                         href="#" role="button" aria-label="Adicionar instituição do membro"
                                         data-toggle="modal" data-target="#addInstitutionModal" data-id="{{$membro->id}}" style="position:relative;top:-3px;"
                                         title="Adicionar Instituição">
@@ -183,16 +183,16 @@
                                 @if($membro->instituicao)
                                     <input id="{{ 'instituicoes['.$membro->id.'][nome]' }}" name="{{ 'instituicoes['.$membro->id.'][nome]' }}" type="hidden" value="{{ $membro->instituicao->nome }}">
                                     <input id="{{ 'instituicoes['.$membro->id.'][sigla]' }}" name="{{ 'instituicoes['.$membro->id.'][sigla]' }}" type="hidden" value="{{ $membro->instituicao->sigla }}">
-                                    <label id="label-institution-'+member_id+'" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
+                                    <label id="{{ 'label-institution-'.$membro->id }}" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none"
-                                        id="btn-remove-institution-'+member_id+'" style="position:relative;top:-3px;"
+                                        id="{{ 'btn-remove-institution-'.$membro->id }}" style="position:relative;top:-3px;"
                                         href="#" role="button" aria-label="Remover instituição do membro"
                                         onclick="{{ 'removeInstitution(\''.$membro->id.'\'); return false;' }}"
                                     >
                                         <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </a>
                                 @else
-                                    <a class="btn btn-link btn-sm text-dark text-decoration-none" id="btn-addInstitution" 
+                                    <a class="btn btn-link btn-sm text-dark text-decoration-none" id="{{ 'btn-addInstitution-'.$membro->id }}" 
                                         href="#" role="button" aria-label="Adicionar instituição do membro"
                                         data-toggle="modal" data-target="#addInstitutionModal" data-id="{{$membro->id}}" style="position:relative;top:-3px;"
                                         title="Adicionar Instituição">
@@ -218,16 +218,16 @@
                                 @if($membro->instituicao)
                                     <input id="{{ 'instituicoes['.$membro->id.'][nome]' }}" name="{{ 'instituicoes['.$membro->id.'][nome]' }}" type="hidden" value="{{ $membro->instituicao->nome }}">
                                     <input id="{{ 'instituicoes['.$membro->id.'][sigla]' }}" name="{{ 'instituicoes['.$membro->id.'][sigla]' }}" type="hidden" value="{{ $membro->instituicao->sigla }}">
-                                    <label id="label-institution-'+member_id+'" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
+                                    <label id="{{ 'label-institution-'.$membro->id }}" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none"
-                                        id="btn-remove-institution-'+member_id+'" style="position:relative;top:-3px;"
+                                        id="{{ 'btn-remove-institution-'.$membro->id }}" style="position:relative;top:-3px;"
                                         href="#" role="button" aria-label="Remover instituição do membro"
                                         onclick="{{ 'removeInstitution(\''.$membro->id.'\'); return false;' }}"
                                     >
                                         <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </a>
                                 @else
-                                    <a class="btn btn-link btn-sm text-dark text-decoration-none" id="btn-addInstitution" 
+                                    <a class="btn btn-link btn-sm text-dark text-decoration-none" id="{{ 'btn-addInstitution-'.$membro->id }}" 
                                         href="#" role="button" aria-label="Adicionar instituição do membro"
                                         data-toggle="modal" data-target="#addInstitutionModal" data-id="{{$membro->id}}" style="position:relative;top:-3px;"
                                         title="Adicionar Instituição">
@@ -254,16 +254,16 @@
                                 @if($membro->instituicao)
                                     <input id="{{ 'instituicoes['.$membro->id.'][nome]' }}" name="{{ 'instituicoes['.$membro->id.'][nome]' }}" type="hidden" value="{{ $membro->instituicao->nome }}">
                                     <input id="{{ 'instituicoes['.$membro->id.'][sigla]' }}" name="{{ 'instituicoes['.$membro->id.'][sigla]' }}" type="hidden" value="{{ $membro->instituicao->sigla }}">
-                                    <label id="label-institution-'+member_id+'" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
+                                    <label id="{{ 'label-institution-'.$membro->id }}" class="pl-2 font-weight-normal">{{ $membro->instituicao->sigla }}</label>
                                     <a class="btn btn-link btn-sm text-dark text-decoration-none"
-                                        id="btn-remove-institution-'+member_id+'" style="position:relative;top:-3px;"
+                                        id="{{ 'btn-remove-institution-'.$membro->id }}" style="position:relative;top:-3px;"
                                         href="#" role="button" aria-label="Remover instituição do membro"
                                         onclick="{{ 'removeInstitution(\''.$membro->id.'\'); return false;' }}"
                                     >
                                         <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                     </a>
                                 @else
-                                    <a class="btn btn-link btn-sm text-dark text-decoration-none" id="btn-addInstitution" 
+                                    <a class="btn btn-link btn-sm text-dark text-decoration-none" id="{{ 'btn-addInstitution-'.$membro->id }}" 
                                         href="#" role="button" aria-label="Adicionar instituição do membro"
                                         data-toggle="modal" data-target="#addInstitutionModal" data-id="{{$membro->id}}" style="position:relative;top:-3px;"
                                         title="Adicionar Instituição">

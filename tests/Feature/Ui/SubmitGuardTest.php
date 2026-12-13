@@ -142,4 +142,42 @@ class SubmitGuardTest extends TestCase
             ->assertSee('remove todos os anexos', false)
             ->assertDontSee("onclick=\"return confirm", false);
     }
+
+    public function test_event_show_uses_accessible_destructive_confirmation_and_native_validation_trigger()
+    {
+        $admin = $this->administrator();
+
+        $approved = EventFactory::new()->create([
+            'aprovado' => true,
+            'titulo' => 'Evento Aprovado Show',
+        ]);
+        $pending = EventFactory::new()->create([
+            'aprovado' => false,
+            'titulo' => 'Evento Pendente Show',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('events.show', $approved))
+            ->assertOk()
+            ->assertSee('data-destructive-confirm="invalidate"', false)
+            ->assertSee('data-destructive-form="events-invalidate-form-'.$approved->id.'"', false)
+            ->assertSee('data-destructive-confirm="destroy"', false)
+            ->assertSee('data-destructive-form="events-destroy-form-'.$approved->id.'"', false)
+            ->assertSee('role="dialog"', false)
+            ->assertSee('aria-modal="true"', false)
+            ->assertSee('aria-describedby="destructiveConfirmationDescription"', false)
+            ->assertSee('desaprova o evento', false)
+            ->assertSee('exclui o evento', false)
+            ->assertSee('remove todos os anexos', false)
+            ->assertDontSee("onclick=\"return confirm", false)
+            ->assertDontSee('<label for="url">', false);
+
+        $this->actingAs($admin)
+            ->get(route('events.show', $pending))
+            ->assertOk()
+            ->assertSee('data-toggle="modal"', false)
+            ->assertSee('data-target="#emailSendingConfirmationModal'.$pending->id.'"', false)
+            ->assertSee('aria-label="Validar evento Evento Pendente Show"', false)
+            ->assertDontSee('<a class="btn btn-outline-success btn-sm"', false);
+    }
 }
