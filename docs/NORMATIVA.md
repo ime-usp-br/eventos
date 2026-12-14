@@ -960,7 +960,7 @@
 - **Então:** Nenhum membro de banca permanece órfão, a exclusão gera registro auditável de autoria e data, e a solicitação de correção transita formalmente para estado concluído com evidência.
 - **DOS de origem:** `DOS-034`
 
-## 5. Riscos Residuais Ativos (`RRS-001` a `RRS-004`)
+## 5. Riscos Residuais Ativos (`RRS-001` a `RRS-006`)
 
 ### RRS-001 — Tema USP congelado sem correções sob revisão trimestral
 
