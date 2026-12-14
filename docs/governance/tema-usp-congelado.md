@@ -6,6 +6,7 @@
 - **Decisão de origem:** `DOS-006` — Opção `[C]`: congelar a cópia atual e assumir o risco.
 - **Normativa vinculada:** `RGN-007`, `CTN-007`, `RRS-001`.
 - **Data do congelamento:** 2026-11-29.
+- **Revisão trimestral:** obrigatória, com registro datado nesta seção 10.
 - **Risco aceito:** `RRS-001` — tema congelado sem patches e sem garantia de compatibilidade com Laravel 13.
 - **Evidência:** `composer.json`, `composer.lock`, `config/laravel-usp-theme.php`, `resources/views/layouts/app.blade.php` e `docs/auditoria/consolidado/execucao/ETP-007-volta-1-testes.log`.
 
@@ -73,6 +74,12 @@ O tema não declara `require` de PHP ou Laravel em seu próprio `composer.json`;
 
 A captura foi usada apenas como evidência local da inspeção; nenhum binário de imagem foi adicionado ao repositório.
 
+> **Nota de runtime:** a inspeção acima foi registrada no runtime então vigente
+> (PHP 8.1). O runtime real do código atual é PHP 8.5 e Laravel 13
+> (`Dockerfile`, `composer.lock`). Esta nota não declara o tema compatível com o
+> runtime novo; a compatibilidade só pode ser afirmada com teste de layout e
+> evidência registrada.
+
 ## 7. Verificação reproduzível (`CTN-007`)
 
 | Comando | Resultado observado |
@@ -105,3 +112,40 @@ A atualização para Laravel 13 não pode declarar o tema compatível sem teste 
 - Declarar compatibilidade com Laravel 13 sem evidência.
 - Alterar o layout visual.
 - Remover ou substituir o tema.
+
+## 10. Revisão trimestral obrigatória
+
+O congelamento é mantido sob **revisão trimestral obrigatória**, conforme
+`RGN-007` e `CTN-007`. A revisão verifica segurança e compatibilidade e registra
+a decisão de manter, corrigir ou substituir o tema.
+
+### 10.1 Calendário
+
+A revisão ocorre a cada três meses, contados da última revisão registrada. A
+próxima revisão deve ocorrer até o fim do trimestre seguinte ao último registro.
+
+### 10.2 Registro obrigatório
+
+Cada revisão registra, nesta seção, uma linha com:
+
+- **data** da revisão;
+- **responsável** pela revisão;
+- **runtime verificado** (`PHP` e `Laravel` do `Dockerfile`/`composer.lock`);
+- **resultado**: mantido, corrigido ou substituído;
+- **evidência**: comando de teste e inspeção do layout.
+
+### 10.3 Histórico de revisões
+
+| Data | Responsável | Runtime verificado | Resultado | Evidência |
+|---|---|---|---|---|
+| 2026-11-29 | Governança do Ciclo 01 | PHP 8.1 / Laravel 10 | Congelamento mantido | Inspeção registrada na seção 6 |
+| 2026-12-14 | Governança do Ciclo 02 | PHP 8.5 / Laravel 13 | Congelamento mantido sob `RRS-001`; compatibilidade não declarada | `make test`, `make verify-scope` |
+
+### 10.4 Vedação
+
+- Não atualizar o tema silenciosamente.
+- Não omitir a revisão trimestral.
+- Não declarar suporte oficial ao runtime sem teste e evidência.
+
+A ausência de registro no trimestre devido é tratada como pendência de
+governança e não como renovação tácita do congelamento.

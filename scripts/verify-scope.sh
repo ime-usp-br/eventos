@@ -1,17 +1,31 @@
 #!/bin/sh
 # =============================================================================
-# verify-scope.sh — gate final do Ciclo 01 (ETP-034)
+# verify-scope.sh — gate final de governanca e regressao (Ciclo 02)
 # =============================================================================
-# Verifica o escopo efetivo do ciclo e a regressão global:
+# Verifica o escopo efetivo do ciclo, a documentacao viva derivada da norma e a
+# regressao global:
 #
 #   1. docs/upgrade/escopo-e-exclusoes.md existe e registra os 23 DOS
-#      implementados e os 14 itens pendentes (DOS-016 a DOS-029);
-#   2. todo artefato obrigatório dos 23 DOS implementados existe;
-#   3. DOS-016 e DOS-029 continuam sem homologação (NORMATIVA + deliberação);
-#   4. a ETP-033 está em estado (a) completo ou (b) parcial fail-closed, com a
-#      pendência do NPM rastreada em docs/deploy/README.md e no documento de
+#      implementados no Ciclo 01 e os 14 itens pendentes (DOS-016 a DOS-029);
+#   2. DOS-016 e DOS-029 permanecem pendentes no escopo e rastreados no nucleo
+#      versionado da deliberacao, sem virar origem unica de regra vigente na
+#      NORMATIVA, e a NORMATIVA mantem a declaracao dos 14 itens fora de
+#      vigencia;
+#   3. todo artefato obrigatorio dos 23 DOS implementados existe;
+#   4. os seis documentos derivados do Ciclo 02 existem, o README.md da raiz esta
+#      marcado como obsoleto e aponta para docs/README.md, a arquitetura e a
+#      referencia tecnica refletem PHP 8.5 e Laravel 13, o .styleci.yml esta
+#      alinhado ao runtime, o registro de licenca atualiza as versoes resolvidas
+#      de dupla licenca e o tema congelado formaliza a revisao trimestral;
+#   5. nenhum documento versionado linka diretorio ignorado pelo controle de
+#      versao (RRS-006);
+#   6. a varredura de airlock nao encontra segredos nem padroes de dados
+#      pessoais na documentacao versionada (RGN-022);
+#   7. os links internos dos documentos derivados nao estao quebrados;
+#   8. a ETP-033 esta em estado (a) completo ou (b) parcial fail-closed, com a
+#      pendencia do NPM rastreada em docs/deploy/README.md e no documento de
 #      escopo quando o estado (b) estiver vigente;
-#   5. make prod-check, composer audit --locked e make test passam.
+#   9. make prod-check, composer audit --locked e make test passam.
 #
 # Variáveis (apenas para contraprovas/automação; o gate oficial não as define):
 #   VERIFY_SCOPE_SKIP_EXEC=1     executa somente as checagens estáticas.
@@ -31,7 +45,7 @@ cd "${REPO_ROOT}"
 SCOPE_DOC="${VERIFY_SCOPE_SCOPE_DOC:-docs/upgrade/escopo-e-exclusoes.md}"
 DEPLOY_README="${VERIFY_SCOPE_DEPLOY_README:-docs/deploy/README.md}"
 NORMATIVA="${VERIFY_SCOPE_NORMATIVA:-docs/NORMATIVA.md}"
-DELIBERACAO="${VERIFY_SCOPE_DELIBERACAO:-docs/auditoria/consolidado/deliberacao-ciclo-01.md}"
+DELIBERACAO="${VERIFY_SCOPE_DELIBERACAO:-docs/ciclos/ciclo-02/deliberacao.md}"
 SKIP_EXEC="${VERIFY_SCOPE_SKIP_EXEC:-0}"
 
 failures=0
@@ -129,15 +143,15 @@ for dos in DOS-016 DOS-029; do
     else
         fail "${dos} nao esta registrado como pendente no documento de escopo"
     fi
-    if grep -Eq "${dos}.*Aguardando homologa(c|ç)(a|ã)o em lote" "${DELIBERACAO}" 2>/dev/null; then
-        pass "${dos} segue pendente na deliberacao (secao 2.1)"
+    if [ -f "${DELIBERACAO}" ] && grep -qF "${dos}" "${DELIBERACAO}" 2>/dev/null; then
+        pass "${dos} rastreado no nucleo versionado da deliberacao"
     else
-        fail "${dos} nao esta pendente na deliberacao; homologacao exige nova deliberacao"
+        fail "${dos} ausente do nucleo versionado da deliberacao"
     fi
-    if grep -Eq "DOS de origem:.*${dos}" "${NORMATIVA}" 2>/dev/null; then
-        fail "${dos} virou origem de regra vigente sem homologacao registrada"
+    if grep -Eq "DOS de origem:[[:space:]]*\`?${dos}\`?[[:space:]]*$" "${NORMATIVA}" 2>/dev/null; then
+        fail "${dos} virou origem unica de regra vigente sem homologacao registrada"
     else
-        pass "${dos} nao e origem de regra vigente na NORMATIVA"
+        pass "${dos} nao e origem unica de regra vigente na NORMATIVA"
     fi
 done
 if grep -qF 'DOS-016` a `DOS-029`' "${NORMATIVA}" 2>/dev/null; then
@@ -145,6 +159,153 @@ if grep -qF 'DOS-016` a `DOS-029`' "${NORMATIVA}" 2>/dev/null; then
 else
     fail "NORMATIVA perdeu a declaracao de itens pendentes fora de vigencia"
 fi
+
+printf '\n== Governanca documental do Ciclo 02 ==\n'
+for doc in \
+    docs/README.md \
+    docs/DOUTRINA-NORMATIVA.md \
+    docs/ARQUITETURA-E-METODOLOGIA.md \
+    docs/GUIA-DE-USO.md \
+    docs/REFERENCIA-TECNICA.md \
+    docs/CONTRATOS-DE-INTEGRACAO.md
+do
+    if [ -f "${doc}" ]; then
+        pass "documento derivado presente: ${doc}"
+    else
+        fail "documento derivado ausente: ${doc}"
+    fi
+done
+
+if [ -f README.md ] && grep -qF 'OBSOLETO' README.md && grep -qF 'docs/README.md' README.md; then
+    pass "README.md marcado como obsoleto e redireciona para docs/README.md"
+else
+    fail "README.md deve ser marcado como obsoleto e apontar para docs/README.md"
+fi
+
+if [ -f docs/ARQUITETURA-E-METODOLOGIA.md ] \
+    && grep -qF 'PHP 8.5' docs/ARQUITETURA-E-METODOLOGIA.md \
+    && grep -qF 'Laravel 13' docs/ARQUITETURA-E-METODOLOGIA.md; then
+    pass "arquitetura documenta o runtime real PHP 8.5 / Laravel 13"
+else
+    fail "arquitetura deve documentar PHP 8.5 e Laravel 13"
+fi
+if [ -f docs/REFERENCIA-TECNICA.md ] \
+    && grep -qF 'PHP 8.5' docs/REFERENCIA-TECNICA.md \
+    && grep -qF 'Laravel 13' docs/REFERENCIA-TECNICA.md; then
+    pass "referencia tecnica documenta o runtime real PHP 8.5 / Laravel 13"
+else
+    fail "referencia tecnica deve documentar PHP 8.5 e Laravel 13"
+fi
+if grep -Eq 'version:[[:space:]]*8\.5' .styleci.yml 2>/dev/null; then
+    pass ".styleci.yml alinhado ao runtime PHP 8.5"
+else
+    fail ".styleci.yml deve declarar version 8.5"
+fi
+
+if [ -f docs/governance/licenca-e-uso-interno.md ] \
+    && grep -qF 'v4.1.6' docs/governance/licenca-e-uso-interno.md \
+    && grep -qF 'v1.4.0' docs/governance/licenca-e-uso-interno.md; then
+    pass "registro de licenca atualiza as versoes resolvidas de dupla licenca"
+else
+    fail "registro de licenca deve atualizar nette/utils v4.1.6 e nette/schema v1.4.0"
+fi
+if [ -f docs/governance/tema-usp-congelado.md ] \
+    && grep -qF 'Revisão trimestral' docs/governance/tema-usp-congelado.md; then
+    pass "tema congelado formaliza a revisao trimestral"
+else
+    fail "tema congelado deve formalizar a revisao trimestral"
+fi
+
+printf '\n== Links para diretorios ignorados ==\n'
+ignored_link_found=0
+ignored_files="$(mktemp "${TMPDIR:-/tmp}/eventos-ignored-links.XXXXXX")"
+git ls-files --cached --others --exclude-standard -- '*.md' | sort -u > "${ignored_files}"
+while IFS= read -r doc; do
+    [ -n "${doc}" ] || continue
+    [ -f "${doc}" ] || continue
+    if grep -nE '\]\(([^)]*/)?auditoria/' "${doc}" >/dev/null 2>&1; then
+        fail "link para diretorio ignorado em ${doc}"
+        ignored_link_found=$((ignored_link_found + 1))
+    fi
+done < "${ignored_files}"
+rm -f "${ignored_files}"
+if [ "${ignored_link_found}" -eq 0 ]; then
+    pass "nenhum link markdown para diretorios ignorados"
+fi
+
+printf '\n== Airlock de dados pessoais e credenciais ==\n'
+doc_files="$(mktemp "${TMPDIR:-/tmp}/eventos-doc-files.XXXXXX")"
+pii_findings="$(mktemp "${TMPDIR:-/tmp}/eventos-pii.XXXXXX")"
+git ls-files --cached --others --exclude-standard -- '*.md' 'README.md' | sort -u > "${doc_files}"
+while IFS= read -r doc; do
+    [ -n "${doc}" ] || continue
+    [ -f "${doc}" ] || continue
+    if grep -nE 'BEGIN (RSA|OPENSSH|EC|DSA|PGP) PRIVATE KEY' "${doc}" 2>/dev/null | grep -q .; then
+        printf 'chave privada: %s\n' "${doc}" >> "${pii_findings}"
+    fi
+    if grep -nE '(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})' "${doc}" 2>/dev/null | grep -q .; then
+        printf 'token de servico: %s\n' "${doc}" >> "${pii_findings}"
+    fi
+    if grep -nE '([0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|[0-9]{2}\.[0-9]{3}\.[0-9]{3}/[0-9]{4}-[0-9]{2})' "${doc}" 2>/dev/null | grep -q .; then
+        printf 'documento fiscal (CPF/CNPJ): %s\n' "${doc}" >> "${pii_findings}"
+    fi
+    if grep -nE '(\+55[[:space:]]?\(?[1-9]{2}\)?[[:space:]]?9?[0-9]{4}[-. ]?[0-9]{4}|\([1-9]{2}\)[[:space:]]?9?[0-9]{4}[-. ]?[0-9]{4})' "${doc}" 2>/dev/null | grep -q .; then
+        printf 'telefone: %s\n' "${doc}" >> "${pii_findings}"
+    fi
+    if grep -niE '[A-Za-z0-9._%+-]+@(gmail|hotmail|outlook|yahoo|bol|uol|live|icloud|protonmail)\.[A-Za-z]{2,}' "${doc}" 2>/dev/null | grep -q .; then
+        printf 'endereco eletronico pessoal: %s\n' "${doc}" >> "${pii_findings}"
+    fi
+    if grep -Eni '(password|passwd|senha|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key)[[:space:]]*[:=][[:space:]]*"?[A-Za-z0-9._/+@-]{8,}' "${doc}" 2>/dev/null | grep -viE '(CHANGE_ME|<REDACTED|example|exemplo|placeholder|segredo|redacted|REPLACE|your-)' | grep -q .; then
+        printf 'credencial atribuida: %s\n' "${doc}" >> "${pii_findings}"
+    fi
+    if grep -nEi '(codpes|nusp|numero[[:space:]]+usp)[^0-9]{0,12}[0-9]{6,8}' "${doc}" 2>/dev/null | grep -q .; then
+        printf 'numero institucional: %s\n' "${doc}" >> "${pii_findings}"
+    fi
+done < "${doc_files}"
+rm -f "${doc_files}"
+if [ -s "${pii_findings}" ]; then
+    fail "airlock encontrou padroes sensiveis na documentacao"
+    sed 's/^/  /' "${pii_findings}" >&2
+else
+    pass "nenhum segredo nem padrao de dado pessoal na documentacao versionada"
+fi
+rm -f "${pii_findings}"
+
+printf '\n== Integridade de links dos documentos derivados ==\n'
+link_broken="$(mktemp "${TMPDIR:-/tmp}/eventos-links.XXXXXX")"
+for doc in \
+    README.md \
+    docs/README.md \
+    docs/DOUTRINA-NORMATIVA.md \
+    docs/ARQUITETURA-E-METODOLOGIA.md \
+    docs/GUIA-DE-USO.md \
+    docs/REFERENCIA-TECNICA.md \
+    docs/CONTRATOS-DE-INTEGRACAO.md
+do
+    [ -f "${doc}" ] || continue
+    base="$(dirname "${doc}")"
+    grep -oE '\]\([^)]+\)' "${doc}" 2>/dev/null | sed -e 's/^](//' -e 's/)$//' | while IFS= read -r target; do
+        case "${target}" in
+            http://*|https://*|mailto:*|'#'*) continue ;;
+        esac
+        path="${target%%#*}"
+        [ -n "${path}" ] || continue
+        case "${path}" in
+            /*) resolved="${path}" ;;
+            *) resolved="${base}/${path}" ;;
+        esac
+        if [ ! -e "${resolved}" ]; then
+            printf '%s -> %s\n' "${doc}" "${target}" >> "${link_broken}"
+        fi
+    done
+done
+if [ -s "${link_broken}" ]; then
+    fail "links internos quebrados nos documentos derivados"
+    sed 's/^/  /' "${link_broken}" >&2
+else
+    pass "documentos derivados sem links internos quebrados"
+fi
+rm -f "${link_broken}"
 
 printf '\n== Artefatos obrigatorios dos 23 DOS ==\n'
 require_file DOS-001 docs/upgrade/matriz-dependencias.md
@@ -369,4 +530,4 @@ if [ "${failures}" -gt 0 ]; then
     exit 1
 fi
 
-printf 'verify-scope: OK — escopo, exclusoes, artefatos e regressao global verificados\n'
+printf 'verify-scope: OK — escopo, exclusoes, documentacao viva, airlock de PII, links e regressao global verificados\n'

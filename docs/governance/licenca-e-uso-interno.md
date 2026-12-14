@@ -28,9 +28,15 @@ A árvore de dependências resolve pacotes GPL, diretos e transitivos. A tabela 
 | `uspdev/senhaunica-socialite` | `4.5.13` | GPL-2.0-or-later | direta | Autenticação Senha Única USP |
 | `uspdev/cache` | `1.1.0` | GPL-3.0-or-later | transitiva | Cache das consultas ao Replicado |
 | `nette/schema` | `v1.4.0` | BSD-3-Clause / GPL-2.0-only / GPL-3.0-only | transitiva | Dependência transitiva (dupla licença) |
-| `nette/utils` | `v4.0.11` | BSD-3-Clause / GPL-2.0-only / GPL-3.0-only | transitiva | Dependência transitiva (dupla licença) |
+| `nette/utils` | `v4.1.6` | BSD-3-Clause / GPL-2.0-only / GPL-3.0-only | transitiva | Dependência transitiva (dupla licença) |
 
 Para `nette/schema` e `nette/utils`, a licença BSD-3-Clause é a alternativa aplicável; os termos GPL constam apenas como opção do pacote.
+
+As versões resolvidas de `nette/schema` e `nette/utils` acima são as efetivamente
+fixadas no `composer.lock` após o programa de atualização (Ciclo 02) e são
+conferidas por `make prod-check` contra o lock. A escolha da alternativa
+BSD-3-Clause permanece válida e não altera a declaração MIT do projeto nem
+autoriza distribuição.
 
 ## 4. Incompatibilidade entre a declaração MIT e o copyleft GPL
 
@@ -81,3 +87,4 @@ Este registro deve ser reavaliado:
 |---|---|
 | 2026-11-29 20:25:43 | Decisão `[A]` de `DOS-004` pelo Decisor do Ciclo 01. |
 | 2026-11-29 | Criação deste registro na etapa `ETP-005` do Ciclo 01. |
+| 2026-12-14 | Atualização das versões resolvidas de `nette/schema` (`v1.4.0`) e `nette/utils` (`v4.1.6`) sob dupla licença, no Ciclo 02. |
