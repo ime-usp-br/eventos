@@ -1,0 +1,88 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  entrega:
+    name: portoes-bloqueantes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validar trava E2E por hashes
+        # A trava E2E é consumida com --require-hashes: qualquer divergência
+        # de versão ou hash interrompe a esteira.
+        run: python -m pip install --require-hashes --no-deps --target /tmp/e2e-deps -r e2e/requirements.lock
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Validar resolucao das dependencias npm
+        # npm ci exige package-lock.json sincronizado com package.json e resolve
+        # exclusivamente a partir da trava, bloqueando a esteira antes do build.
+        run: npm ci --no-audit --no-fund
+
+      - name: Configurar PHP e Composer
+        # Ferramentas de host para os portoes; a matriz PHP 8.5 e validada
+        # dentro da imagem de runtime fixada por digest no build abaixo.
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:2
+          coverage: none
+
+      - name: Validar manifestos
+        # composer.json/lock e o manifesto npm devem permanecer sintaticamente
+        # válidos; a resolução npm é exercitada por npm ci acima.
+        run: |
+          set -eu
+          composer validate --strict
+          python -c 'import json,sys; json.load(open("package.json")); print("package.json: OK")'
+
+      - name: Contrato de deploy
+        run: make prod-check
+
+      - name: Auditoria de vulnerabilidades
+        run: composer audit --locked
+
+      - name: Analise estatica de sintaxe
+        run: |
+          set -eu
+          find app config database routes tests -name '*.php' -print0 \
+            | xargs -0 -n1 -P"$(nproc)" php -l > /dev/null
+          echo "php -l: OK"
+
+      - name: Construir imagem com bases fixadas por digest
+        run: |
+          set -eu
+          docker build \
+            --build-arg GIT_COMMIT="${GITHUB_SHA}" \
+            --build-arg APP_VERSION="${GITHUB_SHA}" \
+            --tag "eventos-app:${GITHUB_SHA}" \
+            .
+
+      - name: Suite de testes bloqueante
+        run: make test

@@ -14,7 +14,7 @@
 | Plataforma de resolução do Composer | `8.5.13` | `composer.json` (`config.platform.php`) e `composer.lock` (`platform-overrides`) |
 | Runtime da imagem | `php:8.5-fpm-bookworm` (`8.5.13`) | `Dockerfile` (`FROM`); `php -v` na imagem `eventos-app:php85` |
 | PHP do ambiente de execução desta matriz | `8.4.27 (cli)` no host; `8.5.13` na imagem de teste | `php -v` e `make test` |
-| Framework travado no lock | `laravel/framework v13.44.1` | `composer.lock` |
+| Framework travado no lock | `laravel/framework v13.46.0` | `composer.lock` |
 | Linha do salto (`ETP-011`) | Laravel 13.44.1, esqueleto 11+ (`bootstrap/app.php`, `bootstrap/providers.php`, `routes/console.php`) | `composer.json`, `composer.lock`, `Dockerfile`, `bootstrap/app.php` |
 | Alvo final | PHP 8.5 + Laravel 13 | `INV-001`, `RGN-001` |
 | Linha intermediária condicional de PHP | PHP 8.4 foi usada apenas como etapa de separação e não é destino | `DTC-001` |
@@ -30,8 +30,8 @@ Legenda das decisões: **Atualizar** = manter o mesmo fornecedor e subir para a 
 | `cviebrock/eloquent-sluggable` | `13.0.2` (Atualizado em ETP-011) | Nenhum: major 13 aceita `illuminate/* ^13.0`. | `13.0.2` (major 13) | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído. |
 | `fruitcake/laravel-cors` | **Removido em ETP-010** | Pacote abandonado; sem major com Laravel 13. | **Remover** (CORS nativo via `Illuminate\Http\Middleware\HandleCors`). | Sem advisory direto. | **Substituir/Remover** concluído; não reaparece no lock. |
 | `google/apiclient` | `v2.20.1` | Nenhum bloqueio de `illuminate/*`; aceita `guzzle ^7.8.2\|^8.0`. | **Remover** (integração Google descontinuada) | Sem advisory no `composer audit --locked` atual. | **Substituir/Remover** concluído em `ETP-017`; não reaparece no lock. |
-| `guzzlehttp/guzzle` | `7.17.0` | PHP 8.5 aceito; Laravel 13 aceita `^7.8.2\|^8.0`. | `7.17.0` (última patch da major 7) | Advisories históricos corrigidos em `7.15.2`/`7.15.1`/`7.14.2`/`7.12.3`/`7.12.1`; `7.17.0` está acima de todos. | **Atualizar** concluído; major 8 fica fora deste salto. |
-| `laravel/framework` | `v13.44.1` (Atualizado em ETP-011) | Nenhum bloqueio: framework na major 13 exige PHP `^8.3` e resolve com PHP 8.4. | `v13.44.1` (última patch da major 13) | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído. |
+| `guzzlehttp/guzzle` | `7.18.0` | PHP 8.5 aceito; Laravel 13 aceita `^7.8.2\|^8.0`. | `7.18.0` (última patch da major 7) | Advisories atuais corrigidos em `7.17.4`/`7.17.1`; `7.18.0` está acima de todos. | **Atualizar** concluído; major 8 fica fora deste salto. |
+| `laravel/framework` | `v13.46.0` | Nenhum bloqueio: framework na major 13 exige PHP `^8.3` e resolve com PHP 8.4. | `v13.46.0` (última patch da major 13) | Sem advisory no `composer audit --locked` atual (corrigidos em `13.46.0`/`13.45.0`). | **Atualizar** concluído. |
 | `laravel/sanctum` | `v4.5.0` (Atualizado em ETP-011) | Nenhum: major 4 aceita `illuminate/* ^12.0\|^13.0`. | `v4.5.0` | Sem advisory no `composer audit --locked` atual. | **Atualizar** concluído. |
 | `laravel/tinker` | `v3.2.0` (Atualizado em ETP-011) | Nenhum: major 3 aceita `illuminate/* ^12.0\|^13.0`. | `v3.2.0` | Advisory transitivo `psy/psysh` CVE-2026-25129 corrigido pela exigência `^0.12.19`; audit atual sem advisory. | **Atualizar** concluído. |
 | `uspdev/laravel-usp-theme` | `2022.11.28` (commit `ea1b3df…`) | Fork sem tag; compatibilidade com Laravel 13 não declarada pelo upstream. | Referência determinística do fork congelado (`ETP-007`); **não declarar “corrigido”**. | Sem advisory no `composer audit --locked` atual. | **Congelar** o fork (risco `RRS-001`); sem substituição upstream nesta etapa. |
@@ -54,8 +54,8 @@ Legenda das decisões: **Atualizar** = manter o mesmo fornecedor e subir para a 
 | `socialiteproviders/manager` | `4.10.0` | Provider OAuth1 da Senha Única. | `composer show socialiteproviders/manager`. |
 | `kyslik/column-sortable` | `8.2.0` | Ordenação usada pelas telas de listagem. | `composer show kyslik/column-sortable`. |
 | `doctrine/dbal` | `4.6.0` | Introspecção de schema exigida por `senhaunica`. | `composer show doctrine/dbal`. |
-| `nesbot/carbon` | `3.15.1` | Datas do framework e domínio. | `composer show nesbot/carbon`. |
-| `symfony/*` | `v8.2.0` (componentes principais) | HTTP, console, mailer, routing e mime. | `composer audit --locked` sem advisory. |
+| `nesbot/carbon` | `3.15.2` | Datas do framework e domínio. | `composer show nesbot/carbon`. |
+| `symfony/*` | `v8.2.1` (componentes principais) | HTTP, console, mailer, routing e mime. | `composer audit --locked` sem advisory. |
 
 ## Pinagem e ownership das bibliotecas USP
 
@@ -76,8 +76,8 @@ Bloco consumido por `scripts/prod-check.sh`. Formato: `dependencia|versao_alvo|d
 cviebrock/eloquent-sluggable|13.0.2|Atualizado em ETP-011
 fruitcake/laravel-cors|Removido|Substituído pelo CORS nativo em ETP-010
 google/apiclient|Removido|Removido em ETP-017
-guzzlehttp/guzzle|7.17.0|Atualizado em ETP-011
-laravel/framework|v13.44.1|Atualizado em ETP-011
+guzzlehttp/guzzle|7.18.0|Atualizado
+laravel/framework|v13.46.0|Atualizado
 laravel/sanctum|v4.5.0|Atualizado em ETP-011
 laravel/tinker|v3.2.0|Atualizado em ETP-011
 uspdev/laravel-usp-theme|2022.11.28 congelado (ETP-007)|Congelar fork; não declarar corrigido
@@ -118,7 +118,7 @@ Validação executada na imagem construída por `docker build -t eventos-app:php
 ### Por que PHP 8.4 foi etapa intermediária e PHP 8.5 é o destino
 
 - **8.4 foi a etapa de separação (`DTC-001`), não o destino.** A `ETP-012` isolou a variável "framework novo + grafo novo" da variável "runtime 8.5 + extensões 8.5", validando as 10 extensões no runtime `php:8.4-fpm-bookworm` (`8.4.28`). A `ETP-013` revalida a mesma matriz no runtime final `php:8.5-fpm-bookworm` (`8.5.13`) e promove manifesto, plataforma do Composer e lock (`^8.5` / `8.5.13`).
-- **8.5 é o destino final (`INV-001`).** O runtime final, a plataforma de resolução e `require.php` estão em PHP 8.5; `laravel/framework` permanece `v13.44.1`. A conclusão não é declarada sem `php -v` 8.5 e Laravel 13.
+- **8.5 é o destino final (`INV-001`).** O runtime final, a plataforma de resolução e `require.php` estão em PHP 8.5; `laravel/framework` permanece na major 13 (`v13.46.0`). A conclusão não é declarada sem `php -v` 8.5 e Laravel 13.
 - **Controles preservados.** `pdo_dblib`/FreeTDS não foi removido nem substituído; a verificação de plataforma não é desligada em nenhum estágio (o estágio `vendor` instala `pdo_dblib` e o build final executa `composer check-platform-reqs`); `prod-check` passou a exigir zero ocorrências de desligamento de plataforma.
 
 ## Bloqueios remanescentes para Laravel 13 / PHP 8.5
@@ -235,7 +235,7 @@ Comandos obrigatórios das fichas de `ETP-011` a `ETP-013` (`CTN-001`, `CTN-002`
 
 ## Exceções de auditoria justificadas
 
-Nenhuma. O `composer audit --locked` da ETP-011 não reporta advisory nem pacote abandonado; a exceção anterior de `laravel/framework v10.50.5` foi eliminada pelo salto para `v13.44.1`.
+Nenhuma. O `composer audit --locked` não reporta advisory nem pacote abandonado; as exceções anteriores foram eliminadas pelos sucessivos saltos de patch. O saneamento vigente atualizou `guzzlehttp/guzzle` para `7.18.0`, `laravel/framework` para `v13.46.0` e `nesbot/carbon` para `3.15.2`, que cobrem todos os advisories reportados. Não há supressão de advisory nem exceção sem justificativa técnica.
 
 ## Linha de base e critério de saída
 

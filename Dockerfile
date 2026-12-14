@@ -15,8 +15,11 @@
 # =============================================================================
 
 ARG INSTALL_DEV=false
+# Rótulos de entrega imutáveis: o commit é injetado no build e gravado na imagem.
+ARG GIT_COMMIT=unknown
+ARG APP_VERSION=dev
 
-FROM php:8.5-fpm-bookworm AS vendor
+FROM php:8.5-fpm-bookworm@sha256:b339335d5afbf13a15433bfb93fc3030942c7f922b512fe4dd2341854c825daa AS vendor
 
 ARG INSTALL_DEV
 
@@ -26,13 +29,13 @@ WORKDIR /app
 # Ele instala pdo_dblib/FreeTDS, exigido por uspdev/replicado, e zip, usado
 # pelos downloads dist do Composer, para que o `composer install` valide a
 # plataforma de verdade. A matriz completa é verificada na imagem final.
-COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/install-php-extensions
+COPY --from=mlocati/php-extension-installer:2@sha256:584fcc217b94a10187367552f6571cd8680ee4bf22bd752f1087a7d55e35e7de /usr/bin/install-php-extensions /usr/local/bin/install-php-extensions
 RUN chmod +x /usr/local/bin/install-php-extensions \
     && install-php-extensions \
         pdo_dblib \
         zip
 
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
 
 COPY composer.json composer.lock ./
 
@@ -55,9 +58,16 @@ RUN if [ "${INSTALL_DEV}" = "true" ]; then \
             --no-scripts; \
     fi
 
-FROM php:8.5-fpm-bookworm
+FROM php:8.5-fpm-bookworm@sha256:b339335d5afbf13a15433bfb93fc3030942c7f922b512fe4dd2341854c825daa
 
 ARG INSTALL_DEV
+ARG GIT_COMMIT=unknown
+ARG APP_VERSION=dev
+
+# Rastreabilidade da entrega: a imagem carrega o resumo do commit e a versão.
+LABEL org.opencontainers.image.title="eventos-app" \
+      org.opencontainers.image.revision="${GIT_COMMIT}" \
+      org.opencontainers.image.version="${APP_VERSION}"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     COMPOSER_ALLOW_SUPERUSER=1 \
@@ -76,7 +86,7 @@ RUN apt-get update \
 #   pdo_mysql (banco do projeto), pdo_pgsql (suporte aos scripts),
 #   pdo_dblib (Replicado USP via FreeTDS), mbstring, gd, zip, intl, bcmath,
 #   exif e pcntl (worker).
-COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/install-php-extensions
+COPY --from=mlocati/php-extension-installer:2@sha256:584fcc217b94a10187367552f6571cd8680ee4bf22bd752f1087a7d55e35e7de /usr/bin/install-php-extensions /usr/local/bin/install-php-extensions
 RUN chmod +x /usr/local/bin/install-php-extensions \
     && install-php-extensions \
         pdo_mysql \
@@ -103,7 +113,7 @@ RUN php -r ' \
         fwrite(STDOUT, "Matriz de extensões OK: " . implode(", ", $required) . PHP_EOL); \
     '
 
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
 
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
     && echo $TZ > /etc/timezone
